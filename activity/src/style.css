@@ -1444,32 +1444,61 @@ html[data-observer-theme="christmas"] .site-shell .website-break-debris-heading 
 
 
 /* Quiet, consistent surfaces across the landing page and dashboard tools. */
-.site-shell, .dashboard-shell { background: #0b100e; }
+html:not([data-observer-theme]) .site-shell, html:not([data-observer-theme]) .dashboard-shell,
+html[data-observer-theme="observer"] .site-shell, html[data-observer-theme="observer"] .dashboard-shell {
+  background: radial-gradient(ellipse 64% 34% at 80% 7%, var(--site-palette-102328) 0%, transparent 70%), #0b0b0d;
+}
 .site-shell .feature-icon, .site-shell .feature-decoration,
 .site-shell .live-mark, .dashboard-shell .live-mark,
 .site-shell .empty-shape, .dashboard-shell .empty-shape,
 .dashboard-shell .nav-dot, .dashboard-shell .metric-top i,
 .dashboard-shell .module-emoji, .dashboard-shell .custom-embed-launch-mark,
 .dashboard-shell .server-card-arrow { display: none !important; }
-.site-shell .feature-card, .site-shell .project-engineering-item,
-.site-shell .workflow-steps > article, .site-shell .support-card,
-.site-shell .review-card, .dashboard-shell .server-row,
-.dashboard-shell .server-dashboard-card, .dashboard-shell .control-module,
-.dashboard-shell .control-activity-panel, .dashboard-shell .custom-embed-launch-card,
-.dashboard-shell .module-editor-dialog, .dashboard-shell .embed-form,
-.dashboard-shell .diary-entry {
-  background: #111513; box-shadow: none;
+html:not([data-observer-theme]) .site-shell .feature-card,
+html:not([data-observer-theme]) .site-shell .project-engineering-item,
+html:not([data-observer-theme]) .site-shell .workflow-steps > article,
+html:not([data-observer-theme]) .site-shell .support-card,
+html:not([data-observer-theme]) .site-shell .review-card,
+html:not([data-observer-theme]) .dashboard-shell .server-row,
+html:not([data-observer-theme]) .dashboard-shell .server-dashboard-card,
+html:not([data-observer-theme]) .dashboard-shell .control-module,
+html:not([data-observer-theme]) .dashboard-shell .control-activity-panel,
+html:not([data-observer-theme]) .dashboard-shell .custom-embed-launch-card,
+html:not([data-observer-theme]) .dashboard-shell .module-editor-dialog,
+html:not([data-observer-theme]) .dashboard-shell .embed-form,
+html:not([data-observer-theme]) .dashboard-shell .diary-entry,
+html[data-observer-theme="observer"] .site-shell .feature-card,
+html[data-observer-theme="observer"] .site-shell .project-engineering-item,
+html[data-observer-theme="observer"] .site-shell .workflow-steps > article,
+html[data-observer-theme="observer"] .site-shell .support-card,
+html[data-observer-theme="observer"] .site-shell .review-card,
+html[data-observer-theme="observer"] .dashboard-shell .server-row,
+html[data-observer-theme="observer"] .dashboard-shell .server-dashboard-card,
+html[data-observer-theme="observer"] .dashboard-shell .control-module,
+html[data-observer-theme="observer"] .dashboard-shell .control-activity-panel,
+html[data-observer-theme="observer"] .dashboard-shell .custom-embed-launch-card,
+html[data-observer-theme="observer"] .dashboard-shell .module-editor-dialog,
+html[data-observer-theme="observer"] .dashboard-shell .embed-form,
+html[data-observer-theme="observer"] .dashboard-shell .diary-entry {
+  background: #111114; box-shadow: none;
 }
-.site-shell .feature-card, .site-shell .project-engineering-item,
-.site-shell .workflow-steps > article, .dashboard-shell .server-row,
-.dashboard-shell .server-dashboard-card, .dashboard-shell .control-module,
-.dashboard-shell .control-activity-panel, .dashboard-shell .custom-embed-launch-card {
+html[data-observer-theme="observer"] .site-shell .feature-card,
+html[data-observer-theme="observer"] .site-shell .project-engineering-item,
+html[data-observer-theme="observer"] .site-shell .workflow-steps > article,
+html[data-observer-theme="observer"] .dashboard-shell .server-row,
+html[data-observer-theme="observer"] .dashboard-shell .server-dashboard-card,
+html[data-observer-theme="observer"] .dashboard-shell .control-module,
+html[data-observer-theme="observer"] .dashboard-shell .control-activity-panel,
+html[data-observer-theme="observer"] .dashboard-shell .custom-embed-launch-card {
   border-radius: 8px;
 }
-.site-shell .feature-card:hover, .site-shell .project-engineering-item:hover,
-.site-shell .workflow-steps > article:hover, .dashboard-shell .server-dashboard-card:hover,
-.dashboard-shell .control-module:hover, .dashboard-shell .custom-embed-launch-card:hover,
-.dashboard-shell .custom-embed-launch-card:focus-visible {
+html[data-observer-theme="observer"] .site-shell .feature-card:hover,
+html[data-observer-theme="observer"] .site-shell .project-engineering-item:hover,
+html[data-observer-theme="observer"] .site-shell .workflow-steps > article:hover,
+html[data-observer-theme="observer"] .dashboard-shell .server-dashboard-card:hover,
+html[data-observer-theme="observer"] .dashboard-shell .control-module:hover,
+html[data-observer-theme="observer"] .dashboard-shell .custom-embed-launch-card:hover,
+html[data-observer-theme="observer"] .dashboard-shell .custom-embed-launch-card:focus-visible {
   border-color: var(--mint); box-shadow: none; transform: none;
 }
 .dashboard-shell .module-card-top { justify-content: flex-end; }
