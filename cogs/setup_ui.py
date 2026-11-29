@@ -1007,7 +1007,7 @@ MODULES: list[ModuleSpec] = [
         key="setup_ui",
         label="Setup Dashboard",
         emoji="⚙️",
-        description="This dashboard itself.",
+        description="The in-Discord /setup command for configuring Observer.",
         settings=[
             SettingSpec("title", "Dashboard title", "text",
                         default="Bot Setup Dashboard",

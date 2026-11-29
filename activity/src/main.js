@@ -766,10 +766,62 @@ async function openDashboard() {
       else if (hasEmbedCard && server.can_moderate) serverAction = `<div class="server-dashboard-cards"><a class="server-dashboard-card server-mod-card" href="/moderate?guild_id=${encodeURIComponent(server.id)}"><span class="server-card-kicker">REPORTS &amp; MODERATION</span><strong>Review server activity</strong><small>Reports, claims, and moderation actions</small><span class="server-mod-link">View moderation page &#8599;</span></a>${embedCard}</div>`;
       else if (hasEmbedCard) serverAction = `<a class="server-action server-embed-action" href="/embeds?guild_id=${encodeURIComponent(server.id)}">Send a custom embed <span>&#8599;</span></a>`;
       const hasCards = server.bot_present && (server.is_owner || (hasEmbedCard && server.can_moderate));
-      return `<article class="server-row${hasCards ? " has-dashboard-cards" : ""}"><div class="server-identity">${icon}<div class="server-copy"><strong>${esc(server.name)}</strong><span>${server.bot_present ? `<i class="presence-dot"></i> Observer is in this server` : `<i class="presence-dot presence-off"></i> Observer isn&#8217;t here yet`}</span></div></div>${serverAction}</article>`;
+      return `<article class="server-row${hasCards ? " has-dashboard-cards" : ""}" data-server-name="${esc(server.name)}"><div class="server-identity">${icon}<div class="server-copy"><strong>${esc(server.name)}</strong><span>${server.bot_present ? `<i class="presence-dot"></i> Observer is in this server` : `<i class="presence-dot presence-off"></i> Observer isn&#8217;t here yet`}</span></div></div>${serverAction}</article>`;
     }).join("");
-    root.innerHTML = `<div class="dashboard-shell"><nav class="topbar">${brand()}<div class="topnav"><a href="/diary">My diary</a><span class="signed-in-label">SIGNED IN AS ${esc(session.user.username).toUpperCase()}</span><button class="signout-button" id="signout">Sign out</button></div></nav><main class="server-picker"><a class="back-link" href="/">&#8592; Back to Observer</a><div class="eyebrow">DISCORD CONNECTION</div><h1>Your communities.</h1><p class="picker-lede">Choose a server where you&#8217;re an owner or moderator. Moderators can review reports; owners can also configure Observer.</p><div class="server-list">${rows || `<div class="server-empty"><h2>No servers found</h2><p>No servers with moderation access were found for this Discord account.</p></div>`}</div><p class="picker-footnote">${rows ? `Showing ${result.servers.length} server${result.servers.length === 1 ? "" : "s"} where you can moderate.` : "You can switch Discord accounts by signing out."}</p></main></div>`;
+    const serverCount = result.servers.length;
+    const initialFootnote = rows ? `Showing ${serverCount} server${serverCount === 1 ? "" : "s"} where you can moderate.` : "You can switch Discord accounts by signing out.";
+    const searchTools = rows ? `<div class="server-picker-tools"><div class="server-search" id="server-search"><button class="server-search-toggle" id="server-search-toggle" type="button" aria-label="Search servers" aria-expanded="false" aria-controls="server-search-input" title="Search servers"><svg aria-hidden="true" viewBox="0 0 20 20"><circle cx="8.5" cy="8.5" r="5.5"></circle><path d="m12.5 12.5 4 4"></path></svg></button><input class="server-search-input" id="server-search-input" type="search" placeholder="Search servers?" aria-label="Search servers" autocomplete="off" hidden></div></div>` : "";
+    const noMatches = rows ? `<div class="server-empty server-search-empty" id="server-search-empty" hidden><h2>No matching servers</h2><p>Try a different server name.</p></div>` : "";
+    root.innerHTML = `<div class="dashboard-shell"><nav class="topbar">${brand()}<div class="topnav"><a href="/diary">My diary</a><span class="signed-in-label">SIGNED IN AS ${esc(session.user.username).toUpperCase()}</span><button class="signout-button" id="signout">Sign out</button></div></nav><main class="server-picker"><a class="back-link" href="/">&#8592; Back to Observer</a><div class="eyebrow">DISCORD CONNECTION</div><h1>Your communities.</h1><p class="picker-lede">Choose a server where you&#8217;re an owner or moderator. Moderators can review reports; owners can also configure Observer.</p>${searchTools}<div class="server-list">${rows || `<div class="server-empty"><h2>No servers found</h2><p>No servers with moderation access were found for this Discord account.</p></div>`}${noMatches}</div><p class="picker-footnote" id="server-picker-status" role="status" aria-live="polite">${initialFootnote}</p></main></div>`;
     document.querySelector("#signout")?.addEventListener("click", async () => { await api("/auth/logout", { method: "POST" }); location.assign("/"); });
+    if (rows) {
+      const search = document.querySelector("#server-search");
+      const toggle = document.querySelector("#server-search-toggle");
+      const input = document.querySelector("#server-search-input");
+      const status = document.querySelector("#server-picker-status");
+      const empty = document.querySelector("#server-search-empty");
+      const updateResults = () => {
+        const query = input.value.trim().toLocaleLowerCase();
+        let visibleCount = 0;
+        search.closest(".server-picker").querySelectorAll(".server-row").forEach((serverRow) => {
+          const matches = serverRow.dataset.serverName.toLocaleLowerCase().includes(query);
+          serverRow.hidden = !matches;
+          if (matches) visibleCount += 1;
+        });
+        empty.hidden = visibleCount !== 0;
+        status.textContent = query
+          ? `Showing ${visibleCount} of ${serverCount} server${serverCount === 1 ? "" : "s"}.`
+          : initialFootnote;
+      };
+      const closeSearch = () => {
+        search.classList.remove("is-open");
+        toggle.setAttribute("aria-expanded", "false");
+        toggle.setAttribute("aria-label", "Search servers");
+        toggle.title = "Search servers";
+        input.value = "";
+        input.hidden = true;
+        updateResults();
+      };
+      toggle.addEventListener("click", () => {
+        if (toggle.getAttribute("aria-expanded") === "true") {
+          closeSearch();
+          return;
+        }
+        search.classList.add("is-open");
+        toggle.setAttribute("aria-expanded", "true");
+        toggle.setAttribute("aria-label", "Close server search");
+        toggle.title = "Close server search";
+        input.hidden = false;
+        input.focus();
+      });
+      input.addEventListener("input", updateResults);
+      input.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") {
+          closeSearch();
+          toggle.focus();
+        }
+      });
+    }
   } catch (error) {
     root.innerHTML = `<main class="server-error"><div class="error-mark">!</div><h1>We couldn&#8217;t load your servers.</h1><p>${esc(error.message)}</p><a class="button button-primary" href="${loginUrl}">${discordIcon()} Sign in again</a><a class="back-link" href="/">Return home</a></main>`;
   }
