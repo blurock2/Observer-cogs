@@ -37,3 +37,7 @@ logs/
 # Operating-system files
 .DS_Store
 Thumbs.db
+
+# Node.js dependencies and generated site output
+node_modules/
+dist/

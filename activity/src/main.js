@@ -635,7 +635,7 @@ async function loadLanding() {
     <nav class="topbar">${brand()}<div class="topnav"><a href="#features">Features</a><a href="#updates">Updates</a><a href="#support">Support</a><a href="#about">About</a>${profile}</div></nav>
     <main>
       <section class="hero">
-        <div class="hero-copy"><div class="eyebrow"><span class="live-mark"></span> YOUR SERVER, IN CLEAR VIEW</div>
+        <div class="hero-copy"><div class="eyebrow">YOUR SERVER, IN CLEAR VIEW</div>
           <h1>Keep your community<br><span>in good hands.</span></h1>
           <p class="hero-lede">Observer brings moderation, security, and useful server tools together in one thoughtful Discord bot.</p>
           <div class="hero-actions">${session.signed_in ? `<button type="button" class="button button-primary" id="open-dashboard-hero">Manage your servers</button>` : `<a class="button button-primary" href="${loginUrl}">${discordIcon()} Continue with Discord</a>`}<a class="button button-quiet" href="#features">Explore Observer <span>↓</span></a></div>
@@ -655,7 +655,7 @@ async function loadLanding() {
       <section class="project-facts" aria-label="Observer project details"><span>BUILT WITH</span><b>Python</b><i></i><b>discord.py</b><i></i><b>SQLite</b><i></i><b>Modular cogs</b><span class="facts-status">IN ACTIVE DEVELOPMENT</span></section>
       <section class="live-stats-section" aria-labelledby="live-stats-heading"><div class="live-stats-head"><div class="eyebrow">03 / LIVE STATS</div><h2 id="live-stats-heading">Current numbers.</h2></div><div class="live-stats-grid"><button type="button" class="live-stat live-stat-clickable" id="live-stat-card" aria-label="Observer bot status"><strong id="live-stat-status">${liveStats.status || "Unavailable"}</strong><span>Bot status</span></button><article class="live-stat"><strong id="live-stat-servers">${formatCount(liveStats.servers)}</strong><span>Servers</span></article><article class="live-stat"><strong id="live-stat-users">${formatCount(liveStats.users)}</strong><span>Users</span></article><article class="live-stat"><strong id="live-stat-commands">${formatCount(liveStats.commands_run)}</strong><span>Commands run</span></article></div><p class="live-stats-note">Live counts from Observer.</p></section>
       <section class="feature-section" id="features"><div class="section-intro"><div><div class="eyebrow">A LITTLE MORE PEACE OF MIND</div><h2>One bot. A calmer server.</h2></div><p>Useful tools for the everyday work of keeping a community welcoming, safe, and running smoothly.</p></div>
-        <div class="feature-grid"><article class="feature-card feature-featured"><div class="feature-icon icon-shield">⬡</div><span class="feature-index">01 / PROTECT</span><h3>See trouble sooner.</h3><p>Scam detection, raid safeguards, and audit logs help your moderators spot issues before they spread.</p><span class="feature-decoration">◈</span></article><article class="feature-card"><div class="feature-icon icon-gavel">⚖</div><span class="feature-index">02 / MODERATE</span><h3>Keep actions clear.</h3><p>Manage reports and moderation cases with a record your staff can follow.</p><span class="feature-decoration">↗</span></article><article class="feature-card"><div class="feature-icon icon-spark">✦</div><span class="feature-index">03 / RUN YOUR SERVER</span><h3>Make room for community.</h3><p>Configure helpful tools for tickets, roles, leveling, reminders, and more.</p><span class="feature-decoration">✦</span></article></div>
+        <div class="feature-grid"><article class="feature-card feature-featured"><span class="feature-index">01 / PROTECT</span><h3>See trouble sooner.</h3><p>Scam detection, raid safeguards, and audit logs help your moderators spot issues before they spread.</p></article><article class="feature-card"><span class="feature-index">02 / MODERATE</span><h3>Keep actions clear.</h3><p>Manage reports and moderation cases with a record your staff can follow.</p></article><article class="feature-card"><span class="feature-index">03 / RUN YOUR SERVER</span><h3>Make room for community.</h3><p>Configure helpful tools for tickets, roles, leveling, reminders, and more.</p></article></div>
       </section>
       <section class="updates-section" id="updates" aria-labelledby="updates-heading">
         <div class="updates-intro"><div><div class="eyebrow">LATEST FROM OBSERVER</div><h2 id="updates-heading">Recent updates.</h2></div><p>New safeguards, useful community features, and steady improvements to the systems behind Observer.</p></div>
@@ -663,7 +663,7 @@ async function loadLanding() {
       </section>
       <section class="engineering-section" id="engineering"><div class="section-intro"><div><div class="eyebrow">DESIGNED FOR REAL SERVER WORK</div><h2>Useful systems, with room to grow.</h2></div><p>Observer is built as a set of focused features that share server settings and work together when your community needs them.</p></div><div class="project-engineering-grid"><article class="project-engineering-item"><span class="project-engineering-label">01 / MODULAR</span><h3>Features stay organized.</h3><p>Moderation, reports, tickets, leveling, and utilities live in separate cogs, so each part can be maintained and improved on its own.</p></article><article class="project-engineering-item"><span class="project-engineering-label">02 / PERSISTENT</span><h3>Settings belong to your server.</h3><p>Per-server configuration is stored in SQLite and remains available across bot restarts.</p></article><article class="project-engineering-item"><span class="project-engineering-label">03 / PERMISSION AWARE</span><h3>Staff controls matter.</h3><p>Moderation tools use Discord permissions and configured staff roles to help keep actions limited to the right people.</p></article></div><p class="engineering-note">Observer is an independent project built with Python and discord.py. Core features are designed to work without paid AI services.</p></section>
       <section class="workflow-section" id="workflow">
-        <div class="workflow-intro"><div><div class="eyebrow"><span class="live-mark"></span> GET STARTED</div><h2>From invite to everyday use.</h2></div><p>Bring Observer into a server, choose the tools that fit, then let your team manage activity from Discord and the web dashboard.</p></div>
+        <div class="workflow-intro"><div><div class="eyebrow">GET STARTED</div><h2>From invite to everyday use.</h2></div><p>Bring Observer into a server, choose the tools that fit, then let your team manage activity from Discord and the web dashboard.</p></div>
         <div class="workflow-steps"><article><span>01</span><div><h3>Connect Observer</h3><p>Sign in with Discord to choose a server you own and add the bot.</p></div></article><article><span>02</span><div><h3>Set up the essentials</h3><p>Choose staff roles, report destinations, channels, and the features your community wants to use.</p></div></article><article><span>03</span><div><h3>Keep your team in view</h3><p>Review reports, follow moderation history, and adjust server settings from the control panel.</p></div></article></div>
         <div class="workflow-action"><div class="workflow-action-copy"><span class="eyebrow">READY WHEN YOU ARE</span><strong>Set up Observer for your server.</strong><small>Connect your server and choose the tools your community needs.</small></div><div class="workflow-action-links">${session.signed_in ? `<button type="button" class="button button-primary" id="open-dashboard-workflow">Manage your servers</button>` : `<a class="button button-primary" href="${loginUrl}">${discordIcon()} Get started with Discord</a>`}<a class="workflow-source" href="${esc(publicInfo.source_url)}" target="_blank" rel="noreferrer">Explore the source code <span>&#8599;</span></a></div></div>
       </section>
@@ -766,10 +766,62 @@ async function openDashboard() {
       else if (hasEmbedCard && server.can_moderate) serverAction = `<div class="server-dashboard-cards"><a class="server-dashboard-card server-mod-card" href="/moderate?guild_id=${encodeURIComponent(server.id)}"><span class="server-card-kicker">REPORTS &amp; MODERATION</span><strong>Review server activity</strong><small>Reports, claims, and moderation actions</small><span class="server-mod-link">View moderation page &#8599;</span></a>${embedCard}</div>`;
       else if (hasEmbedCard) serverAction = `<a class="server-action server-embed-action" href="/embeds?guild_id=${encodeURIComponent(server.id)}">Send a custom embed <span>&#8599;</span></a>`;
       const hasCards = server.bot_present && (server.is_owner || (hasEmbedCard && server.can_moderate));
-      return `<article class="server-row${hasCards ? " has-dashboard-cards" : ""}"><div class="server-identity">${icon}<div class="server-copy"><strong>${esc(server.name)}</strong><span>${server.bot_present ? `<i class="presence-dot"></i> Observer is in this server` : `<i class="presence-dot presence-off"></i> Observer isn&#8217;t here yet`}</span></div></div>${serverAction}</article>`;
+      return `<article class="server-row${hasCards ? " has-dashboard-cards" : ""}" data-server-name="${esc(server.name)}"><div class="server-identity">${icon}<div class="server-copy"><strong>${esc(server.name)}</strong><span>${server.bot_present ? `<i class="presence-dot"></i> Observer is in this server` : `<i class="presence-dot presence-off"></i> Observer isn&#8217;t here yet`}</span></div></div>${serverAction}</article>`;
     }).join("");
-    root.innerHTML = `<div class="dashboard-shell"><nav class="topbar">${brand()}<div class="topnav"><a href="/diary">My diary</a><span class="signed-in-label">SIGNED IN AS ${esc(session.user.username).toUpperCase()}</span><button class="signout-button" id="signout">Sign out</button></div></nav><main class="server-picker"><a class="back-link" href="/">&#8592; Back to Observer</a><div class="eyebrow"><span class="live-mark"></span> DISCORD CONNECTION</div><h1>Your communities.</h1><p class="picker-lede">Choose a server where you&#8217;re an owner or moderator. Moderators can review reports; owners can also configure Observer.</p><div class="server-list">${rows || `<div class="server-empty"><span class="empty-shape">&#9672;</span><h2>No servers found</h2><p>No servers with moderation access were found for this Discord account.</p></div>`}</div><p class="picker-footnote">${rows ? `Showing ${result.servers.length} server${result.servers.length === 1 ? "" : "s"} where you can moderate.` : "You can switch Discord accounts by signing out."}</p></main></div>`;
+    const serverCount = result.servers.length;
+    const initialFootnote = rows ? `Showing ${serverCount} server${serverCount === 1 ? "" : "s"} where you can moderate.` : "You can switch Discord accounts by signing out.";
+    const searchTools = rows ? `<div class="server-picker-tools"><div class="server-search" id="server-search"><button class="server-search-toggle" id="server-search-toggle" type="button" aria-label="Search servers" aria-expanded="false" aria-controls="server-search-input" title="Search servers"><svg aria-hidden="true" viewBox="0 0 20 20"><circle cx="8.5" cy="8.5" r="5.5"></circle><path d="m12.5 12.5 4 4"></path></svg></button><input class="server-search-input" id="server-search-input" type="search" placeholder="Search servers?" aria-label="Search servers" autocomplete="off" hidden></div></div>` : "";
+    const noMatches = rows ? `<div class="server-empty server-search-empty" id="server-search-empty" hidden><h2>No matching servers</h2><p>Try a different server name.</p></div>` : "";
+    root.innerHTML = `<div class="dashboard-shell"><nav class="topbar">${brand()}<div class="topnav"><a href="/diary">My diary</a><span class="signed-in-label">SIGNED IN AS ${esc(session.user.username).toUpperCase()}</span><button class="signout-button" id="signout">Sign out</button></div></nav><main class="server-picker"><a class="back-link" href="/">&#8592; Back to Observer</a><div class="eyebrow">DISCORD CONNECTION</div><h1>Your communities.</h1><p class="picker-lede">Choose a server where you&#8217;re an owner or moderator. Moderators can review reports; owners can also configure Observer.</p>${searchTools}<div class="server-list">${rows || `<div class="server-empty"><h2>No servers found</h2><p>No servers with moderation access were found for this Discord account.</p></div>`}${noMatches}</div><p class="picker-footnote" id="server-picker-status" role="status" aria-live="polite">${initialFootnote}</p></main></div>`;
     document.querySelector("#signout")?.addEventListener("click", async () => { await api("/auth/logout", { method: "POST" }); location.assign("/"); });
+    if (rows) {
+      const search = document.querySelector("#server-search");
+      const toggle = document.querySelector("#server-search-toggle");
+      const input = document.querySelector("#server-search-input");
+      const status = document.querySelector("#server-picker-status");
+      const empty = document.querySelector("#server-search-empty");
+      const updateResults = () => {
+        const query = input.value.trim().toLocaleLowerCase();
+        let visibleCount = 0;
+        search.closest(".server-picker").querySelectorAll(".server-row").forEach((serverRow) => {
+          const matches = serverRow.dataset.serverName.toLocaleLowerCase().includes(query);
+          serverRow.hidden = !matches;
+          if (matches) visibleCount += 1;
+        });
+        empty.hidden = visibleCount !== 0;
+        status.textContent = query
+          ? `Showing ${visibleCount} of ${serverCount} server${serverCount === 1 ? "" : "s"}.`
+          : initialFootnote;
+      };
+      const closeSearch = () => {
+        search.classList.remove("is-open");
+        toggle.setAttribute("aria-expanded", "false");
+        toggle.setAttribute("aria-label", "Search servers");
+        toggle.title = "Search servers";
+        input.value = "";
+        input.hidden = true;
+        updateResults();
+      };
+      toggle.addEventListener("click", () => {
+        if (toggle.getAttribute("aria-expanded") === "true") {
+          closeSearch();
+          return;
+        }
+        search.classList.add("is-open");
+        toggle.setAttribute("aria-expanded", "true");
+        toggle.setAttribute("aria-label", "Close server search");
+        toggle.title = "Close server search";
+        input.hidden = false;
+        input.focus();
+      });
+      input.addEventListener("input", updateResults);
+      input.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") {
+          closeSearch();
+          toggle.focus();
+        }
+      });
+    }
   } catch (error) {
     root.innerHTML = `<main class="server-error"><div class="error-mark">!</div><h1>We couldn&#8217;t load your servers.</h1><p>${esc(error.message)}</p><a class="button button-primary" href="${loginUrl}">${discordIcon()} Sign in again</a><a class="back-link" href="/">Return home</a></main>`;
   }

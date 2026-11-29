@@ -1441,3 +1441,55 @@ html[data-observer-theme="christmas"] .site-shell .website-break-debris-heading 
 .break-warning-vignette { position: fixed; z-index: 9998; inset: 0; border: 1px solid #f3d476b8; box-shadow: inset 0 0 0 3px #f3d47624, inset 0 0 60px 14px #f3c94b3d; pointer-events: none; animation: break-warning-flash 1.35s steps(1,end) both; }
 @keyframes break-warning-flash { 0%,100% { opacity: 0; } 10%,34%,58% { opacity: .92; } 22%,46%,72% { opacity: .16; } 88% { opacity: .42; } }
 @media (prefers-reduced-motion: reduce) { .break-warning-vignette { animation: none; opacity: .55; } }
+
+
+/* Quiet, consistent surfaces across the landing page and dashboard tools. */
+.site-shell, .dashboard-shell { background: #0b100e; }
+.site-shell .feature-icon, .site-shell .feature-decoration,
+.site-shell .live-mark, .dashboard-shell .live-mark,
+.site-shell .empty-shape, .dashboard-shell .empty-shape,
+.dashboard-shell .nav-dot, .dashboard-shell .metric-top i,
+.dashboard-shell .module-emoji, .dashboard-shell .custom-embed-launch-mark,
+.dashboard-shell .server-card-arrow { display: none !important; }
+.site-shell .feature-card, .site-shell .project-engineering-item,
+.site-shell .workflow-steps > article, .site-shell .support-card,
+.site-shell .review-card, .dashboard-shell .server-row,
+.dashboard-shell .server-dashboard-card, .dashboard-shell .control-module,
+.dashboard-shell .control-activity-panel, .dashboard-shell .custom-embed-launch-card,
+.dashboard-shell .module-editor-dialog, .dashboard-shell .embed-form,
+.dashboard-shell .diary-entry {
+  background: #111513; box-shadow: none;
+}
+.site-shell .feature-card, .site-shell .project-engineering-item,
+.site-shell .workflow-steps > article, .dashboard-shell .server-row,
+.dashboard-shell .server-dashboard-card, .dashboard-shell .control-module,
+.dashboard-shell .control-activity-panel, .dashboard-shell .custom-embed-launch-card {
+  border-radius: 8px;
+}
+.site-shell .feature-card:hover, .site-shell .project-engineering-item:hover,
+.site-shell .workflow-steps > article:hover, .dashboard-shell .server-dashboard-card:hover,
+.dashboard-shell .control-module:hover, .dashboard-shell .custom-embed-launch-card:hover,
+.dashboard-shell .custom-embed-launch-card:focus-visible {
+  border-color: var(--mint); box-shadow: none; transform: none;
+}
+.dashboard-shell .module-card-top { justify-content: flex-end; }
+@media (prefers-reduced-motion: reduce) {
+  .site-shell .feature-card, .site-shell .project-engineering-item,
+  .site-shell .workflow-steps > article, .dashboard-shell .server-dashboard-card,
+  .dashboard-shell .control-module, .dashboard-shell .custom-embed-launch-card {
+    transition: none;
+  }
+}
+
+
+.server-picker-tools { display: flex; justify-content: flex-end; min-height: 40px; margin: -15px 0 12px; }
+.server-search { display: flex; align-items: center; gap: 8px; }
+.server-search-toggle { display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 1px solid #344139; border-radius: 8px; background: #111513; color: #aab5ad; cursor: pointer; transition: border-color .18s ease, color .18s ease; }
+.server-search-toggle:hover, .server-search-toggle:focus-visible { border-color: var(--mint); color: var(--mint); outline: none; }
+.server-search-toggle svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
+.server-search-input { width: min(280px, calc(100vw - 112px)); height: 38px; padding: 0 11px; border: 1px solid #344139; border-radius: 8px; background: #101612; color: #e9eee9; font: 12px Inter,"DM Sans",system-ui,sans-serif; }
+.server-search-input::placeholder { color: #77847b; }
+.server-search-input:focus { border-color: var(--mint); outline: none; }
+.server-search-input[hidden], .server-row[hidden], .server-search-empty[hidden] { display: none !important; }
+.server-search-empty { border-style: solid; }
+@media(max-width:620px) { .server-picker-tools { margin-top: -10px; } .server-search-input { width: min(250px, calc(100vw - 92px)); } }
