@@ -1619,7 +1619,7 @@ class AntiScam(ObserverCog):
                 )
                 member = None
                 
-            except (discord.Forbidden, discord.HTTPException)
+            except (discord.Forbidden, discord.HTTPException):
                 logger.warning(
                     "Could not resolve scam message author as guild member: "
                     "guild=%s user=%s",
