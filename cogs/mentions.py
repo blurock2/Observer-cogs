@@ -114,8 +114,28 @@ class Mentions(ObserverCog):
         if can_ping_protected:
             return None
 
+        # Discord includes the replied-to author in ``message.mentions`` when
+        # a reply pings its author. That notification is not a direct ping by
+        # the sender, so exempt it unless the sender also wrote an explicit
+        # user mention in the reply content.
+        reference = message.reference
+        referenced_message = (
+            reference.resolved
+            if reference is not None
+            else None
+        )
+        replied_author = getattr(referenced_message, "author", None)
+        replied_user_id = getattr(replied_author, "id", None)
+
         for mentioned_member in message.mentions:
             if not self._has_role(mentioned_member, blocked_role_id):
+                continue
+
+            if (
+                mentioned_member.id == replied_user_id
+                and f"<@{mentioned_member.id}>" not in message.content
+                and f"<@!{mentioned_member.id}>" not in message.content
+            ):
                 continue
 
             if (
