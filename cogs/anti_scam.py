@@ -1791,6 +1791,7 @@ class AntiScam(ObserverCog):
             if until and until <= time.monotonic():
                 self.scam_quarantine.pop(key, None)
             await self._process_scam_message(
+                member,
                 message,
                 key,
                 prepared_images={
