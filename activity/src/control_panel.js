@@ -109,17 +109,71 @@ function controlFor(module, setting) {
   } else {
     const text = value == null ? "" : String(value);
     const input = module.key === "welcomer" && setting.key === "gif_url"
-      ? `<input id="${id}" type="url" maxlength="4000" data-setting-value="${module.key}|${setting.key}" placeholder="https://media.tenor.com/.../tenor.gif" value="${esc(text)}">`
+      ? `<input id="${id}" type="url" maxlength="4000" data-setting-value="${module.key}|${setting.key}" data-gif-url-check placeholder="https://media.tenor.com/.../tenor.gif" value="${esc(text)}">`
       : setting.kind === "integer"
       ? `<input id="${id}" type="number" min="0" max="1000000" step="1" data-setting-value="${module.key}|${setting.key}" value="${esc(text)}">`
       : (/message|description|filter/i.test(setting.key) || text.length > 120
         ? `<textarea id="${id}" maxlength="4000" data-setting-value="${module.key}|${setting.key}">${esc(text)}</textarea>`
         : `<input id="${id}" type="text" maxlength="4000" data-setting-value="${module.key}|${setting.key}" value="${esc(text)}">`);
-    field = `<div class="setting-control">${input}${save}</div><small class="setting-timing">Save this setting to apply your changes</small>`;
+    field = module.key === "welcomer" && setting.key === "gif_url"
+      ? `<div class="setting-control">${input}${save}</div><small class="setting-timing gif-check-status" data-gif-check-status role="status" aria-live="polite">Add a GIF link to check whether the image loads.</small>`
+      : `<div class="setting-control">${input}${save}</div><small class="setting-timing">Save this setting to apply your changes</small>`;
   }
   const warning = /experimental|permanently|ban automatically/i.test(`${setting.label} ${setting.description}`) ? " setting-warning" : "";
   const help = settingHelpText(module, setting);
   return `<section class="setting-row${warning}"><div class="setting-copy"><div class="setting-label-line"><label for="${id}">${esc(setting.label)}</label><span class="setting-help-wrap"><button class="setting-help" type="button" aria-label="Help: ${esc(setting.label)}" aria-describedby="${id}-help">?</button><span class="setting-help-popout" id="${id}-help" role="tooltip">${esc(help)}</span></span></div>${setting.description ? `<small>${esc(setting.description)}</small>` : ""}</div><div class="setting-widget">${field}</div></section>`;
+}
+
+function checkWelcomeGif(input) {
+  const status = input.closest(".setting-widget")?.querySelector("[data-gif-check-status]");
+  if (!status) return;
+
+  const sequence = (Number(input.dataset.gifCheckSequence) || 0) + 1;
+  input.dataset.gifCheckSequence = String(sequence);
+  clearTimeout(input.gifCheckTimer);
+  const url = input.value.trim();
+  status.classList.remove("gif-check-success", "gif-check-warning");
+
+  if (!url) {
+    status.textContent = "Add a GIF link to check whether the image loads.";
+    return;
+  }
+
+  let parsed;
+  try {
+    parsed = new URL(url);
+  } catch {
+    status.classList.add("gif-check-warning");
+    status.textContent = "This link could not be checked and may not load in the welcome embed.";
+    return;
+  }
+  const host = parsed.hostname.toLowerCase().replace(/\.$/, "");
+  const allowedHosts = ["tenor.com", "klipy.com", "giphy.com"];
+  const approvedHost = allowedHosts.some((domain) => host === domain || host.endsWith(`.${domain}`));
+  if (parsed.protocol !== "https:" || !approvedHost) {
+    status.classList.add("gif-check-warning");
+    status.textContent = "Use an HTTPS GIF link from Tenor, Klipy, or Giphy. This link may not load.";
+    return;
+  }
+
+  status.textContent = "Checking whether the GIF image loads…";
+  input.gifCheckTimer = setTimeout(() => {
+    const image = new Image();
+    image.referrerPolicy = "no-referrer";
+    const finish = (loaded) => {
+      if (Number(input.dataset.gifCheckSequence) !== sequence) return;
+      clearTimeout(input.gifCheckTimer);
+      status.classList.toggle("gif-check-success", loaded);
+      status.classList.toggle("gif-check-warning", !loaded);
+      status.textContent = loaded
+        ? "Image loaded in your browser. Discord may still display it differently."
+        : "Could not load this image here. It may not appear in the welcome embed.";
+    };
+    input.gifCheckTimer = setTimeout(() => finish(false), 8000);
+    image.onload = () => finish(image.naturalWidth > 0 && image.naturalHeight > 0);
+    image.onerror = () => finish(false);
+    image.src = url;
+  }, 400);
 }
 
 function autoResponseEditor(module) {
@@ -158,6 +212,7 @@ function renderEditor(key, animate = true, force = false) {
 
   selectedModule = key;
   editor.innerHTML = markup;
+  editor.querySelectorAll("[data-gif-url-check]").forEach(checkWelcomeGif);
   // Activate the dialog synchronously. Deferring visibility to requestAnimationFrame
   // while locking body scrolling can leave the whole dashboard unusable if the
   // animation frame is delayed or throttled.
@@ -421,6 +476,8 @@ function render() {
       dirtySettings.add(`${moduleKey}|${key}`);
       document.querySelectorAll("[data-save-all]").forEach((button) => { button.disabled = false; });
     }
+    const gifField = event.target.closest("[data-gif-url-check]");
+    if (gifField) checkWelcomeGif(gifField);
     const ticketField = event.target.closest("[data-ticket-field]");
     if (ticketField) {
       const ticket = ticketField.closest(".ticket-panel-fields")?.querySelector("[data-save-ticket]")?.dataset.saveTicket;
