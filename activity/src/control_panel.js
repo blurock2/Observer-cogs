@@ -156,8 +156,26 @@ function checkWelcomeGif(input) {
     return;
   }
 
-  status.textContent = "Checking whether the GIF image loads…";
-  input.gifCheckTimer = setTimeout(() => {
+  status.textContent = "Finding and checking the GIF image…";
+  input.gifCheckTimer = setTimeout(async () => {
+    let imageUrl;
+    try {
+      const result = await api(`/api/control-panel/${encodeURIComponent(guildId)}/gif-check`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url }),
+      });
+      imageUrl = result.image_url;
+    } catch {
+      imageUrl = null;
+    }
+    if (Number(input.dataset.gifCheckSequence) !== sequence) return;
+    if (!imageUrl) {
+      status.classList.add("gif-check-warning");
+      status.textContent = "Could not find a direct GIF image for this link. It may not appear in the welcome embed.";
+      return;
+    }
+
     const image = new Image();
     image.referrerPolicy = "no-referrer";
     const finish = (loaded) => {
@@ -172,7 +190,7 @@ function checkWelcomeGif(input) {
     input.gifCheckTimer = setTimeout(() => finish(false), 8000);
     image.onload = () => finish(image.naturalWidth > 0 && image.naturalHeight > 0);
     image.onerror = () => finish(false);
-    image.src = url;
+    image.src = imageUrl;
   }, 400);
 }
 
@@ -250,7 +268,7 @@ function activityPanel() {
 }
 
 async function save(moduleKey, key, value) {
-  await api(`/api/control-panel/${encodeURIComponent(guildId)}/setting`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ module: moduleKey, key, value }) });
+  const result = await api(`/api/control-panel/${encodeURIComponent(guildId)}/setting`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ module: moduleKey, key, value }) });
   const module = panel.modules.find((item) => item.key === moduleKey);
   const setting = module?.settings.find((item) => item.key === key);
   if (moduleKey === "moderation" && /^punishment_role_\d+$/.test(key)) {
@@ -263,7 +281,14 @@ async function save(moduleKey, key, value) {
       console.warn("Could not refresh punishment role slots", error);
     }
   } else if (setting) {
-    setting.value = value;
+    setting.value = result.value ?? value;
+    if (moduleKey === "welcomer" && key === "gif_url") {
+      const input = document.querySelector('[data-gif-url-check]');
+      if (input) {
+        input.value = String(setting.value || "");
+        checkWelcomeGif(input);
+      }
+    }
   }
   dirtySettings.delete(`${moduleKey}|${key}`);
   renderCards();
