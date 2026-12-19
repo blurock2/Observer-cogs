@@ -1790,7 +1790,11 @@ class ActivityServer:
         try:
             current_url = self._validate_welcome_gif_url(value)
             for _ in range(5):
-                async with self.session.get(current_url, allow_redirects=False) as response:
+                async with self.session.get(
+                    current_url,
+                    allow_redirects=False,
+                    headers={"User-Agent": "Discordbot/2.0"},
+                ) as response:
                     if response.status in {301, 302, 303, 307, 308}:
                         location = response.headers.get("Location")
                         if not location:
@@ -1836,6 +1840,24 @@ class ActivityServer:
                                     return self._validate_welcome_gif_url(candidate)
                     except (AttributeError, TypeError, ValueError, json.JSONDecodeError):
                         logger.debug("Could not parse Tenor GIF metadata", exc_info=True)
+
+                # KLIPY exposes the original animated asset in its GIF schema;
+                # its first Open Graph image can instead be a static preview.
+                schema_match = re.search(
+                    r'<script\b[^>]*\bid=["\']gif-schema["\'][^>]*>(.*?)</script\s*>',
+                    html,
+                    re.IGNORECASE | re.DOTALL,
+                )
+                if schema_match:
+                    try:
+                        schema_data = json.loads(schema_match.group(1))
+                        candidate = schema_data.get("contentUrl")
+                        if candidate:
+                            return self._validate_welcome_gif_url(
+                                urljoin(current_url, candidate)
+                            )
+                    except (AttributeError, TypeError, ValueError, json.JSONDecodeError):
+                        logger.debug("Could not parse KLIPY GIF metadata", exc_info=True)
 
                 # Other approved providers commonly expose their direct media
                 # through Open Graph metadata.

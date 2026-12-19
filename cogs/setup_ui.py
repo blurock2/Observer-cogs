@@ -317,7 +317,7 @@ MODULES: list[ModuleSpec] = [
                         default="Welcome to {server} {user}. You are the {number} member to join!",
                         description="Message shown in the embed. Keywords: {user} mentions the joining member; {server} is the server name; {number} is their ordinal member number (1st, 2nd, 3rd, etc.)."),
             SettingSpec("gif_url", "Welcome GIF URL", "text", default="",
-                        description="Optional direct GIF image URL from Tenor, Klipy, or Giphy. It appears at the bottom of the embed. Only those providers are accepted."),
+                        description="Optional GIF URL or share link from Tenor, Klipy, or Giphy. Observer tries to resolve share pages to direct images and checks whether the image loads."),
         ],
     ),
     ModuleSpec(
