@@ -268,6 +268,7 @@ function activityPanel() {
 }
 
 async function save(moduleKey, key, value) {
+  const isStickyRoleSlot = moduleKey === "sticky_roles" && /^role_\d+$/.test(key);
   const result = await api(`/api/control-panel/${encodeURIComponent(guildId)}/setting`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ module: moduleKey, key, value }) });
   const module = panel.modules.find((item) => item.key === moduleKey);
   const setting = module?.settings.find((item) => item.key === key);
@@ -280,6 +281,30 @@ async function save(moduleKey, key, value) {
       if (setting) setting.value = value;
       console.warn("Could not refresh punishment role slots", error);
     }
+  } else if (isStickyRoleSlot) {
+    setting.value = result.value;
+    const slot = Number(key.slice("role_".length));
+    if (setting.value != null && slot < 8 && !module.settings.some((item) => item.key === `role_${slot + 1}`)) {
+      const next = { ...setting, key: `role_${slot + 1}`, label: `Sticky role ${slot + 1}`, default: null, value: null };
+      module.settings.push(next);
+      document.querySelector(".settings-list")?.insertAdjacentHTML("beforeend", controlFor(module, next));
+    }
+    const highestFilled = module.settings.reduce((highest, item) => {
+      const number = Number(item.key.slice("role_".length));
+      const field = document.querySelector(`[data-setting-value="${moduleKey}|${item.key}"]`);
+      const otherDraft = item.key !== key && dirtySettings.has(`${moduleKey}|${item.key}`);
+      return item.value != null || field?.value || otherDraft
+        ? Math.max(highest, number)
+        : highest;
+    }, 0);
+    const lastVisible = Math.min(8, highestFilled + 1);
+    module.settings = module.settings.filter((item) => {
+      const number = Number(item.key.slice("role_".length));
+      if (number <= lastVisible) return true;
+      document.querySelector(`[data-setting-value="${moduleKey}|${item.key}"]`)?.closest(".setting-row")?.remove();
+      dirtySettings.delete(`${moduleKey}|${item.key}`);
+      return false;
+    });
   } else if (setting) {
     setting.value = result.value ?? value;
     if (moduleKey === "welcomer" && key === "gif_url") {

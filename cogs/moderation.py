@@ -17,7 +17,10 @@ from cogs.mod_stats import ModerationStatsStore
 from cogs.setup_ui import (
     DB_PATH,
     MAX_PUNISHMENT_ROLES,
+    MAX_STICKY_ROLES,
     SetupConfigStore,
+    STICKY_ROLE_MODULE_KEY,
+    STICKY_ROLE_PREFIX,
 )
 from database import (
     BanAppealStore,
@@ -404,6 +407,17 @@ class ModerationCog(ObserverCog):
                     role_ids.add(int(value))
             except (TypeError, ValueError):
                 continue
+        for index in range(1, MAX_STICKY_ROLES + 1):
+            value = self.store.get(
+                guild_id,
+                STICKY_ROLE_MODULE_KEY,
+                f"{STICKY_ROLE_PREFIX}{index}",
+            )
+            try:
+                if value is not None:
+                    role_ids.add(int(value))
+            except (TypeError, ValueError):
+                continue
         return role_ids
 
     @commands.Cog.listener()
@@ -423,14 +437,14 @@ class ModerationCog(ObserverCog):
             if role_id in after_roles and role_id in configured:
                 self.punishment_roles.remember(after.guild.id, after.id, role_id)
             elif role_id in remembered:
-                # A moderator removing the punishment role ends its persistence.
+                # Removing any configured persistent role opts the member out.
                 self.punishment_roles.forget(after.guild.id, after.id, role_id)
 
     @commands.Cog.listener()
     async def on_member_remove(self, member: discord.Member) -> None:
         configured = self._configured_punishment_role_ids(member.guild.id)
         held = {role.id for role in member.roles} & configured
-        # Snapshot the member's current punishments so removed or unconfigured
+        # Snapshot the member's selected persistent roles so removed or unconfigured
         # roles cannot linger as stale rejoin assignments.
         self.punishment_roles.set_member_roles(
             member.guild.id,
@@ -461,7 +475,7 @@ class ModerationCog(ObserverCog):
                 or role >= bot_member.top_role
             ):
                 logger.warning(
-                    "Cannot restore punishment role %s for member %s in guild %s; "
+                    "Cannot restore persistent role %s for member %s in guild %s; "
                     "check Manage Roles permission and role hierarchy",
                     role_id,
                     member.id,
@@ -471,11 +485,11 @@ class ModerationCog(ObserverCog):
             try:
                 await member.add_roles(
                     role,
-                    reason="Reapply configured punishment role after member rejoined",
+                    reason="Restore configured persistent role after member rejoined",
                 )
             except discord.HTTPException:
                 logger.warning(
-                    "Could not restore punishment role %s for member %s in guild %s",
+                    "Could not restore persistent role %s for member %s in guild %s",
                     role_id,
                     member.id,
                     guild_id,
