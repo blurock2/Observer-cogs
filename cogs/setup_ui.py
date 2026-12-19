@@ -304,6 +304,23 @@ class ModuleSpec:
 
 MODULES: list[ModuleSpec] = [
     ModuleSpec(
+        key="welcomer",
+        label="Welcomer",
+        emoji="👋",
+        description="Send a customizable welcome embed when a member joins.",
+        settings=[
+            SettingSpec("enabled", "Enabled", "toggle", default=False,
+                        description="Turn welcome messages on or off for this server."),
+            SettingSpec("channel", "Welcome channel", "channel",
+                        description="Choose any text channel. If left unset, Observer uses the server’s configured welcome/system channel."),
+            SettingSpec("message", "Welcome message", "text",
+                        default="Welcome to {server} {user}. You are the {number} member to join!",
+                        description="Message shown in the embed. Keywords: {user} mentions the joining member; {server} is the server name; {number} is their ordinal member number (1st, 2nd, 3rd, etc.)."),
+            SettingSpec("gif_url", "Welcome GIF URL", "text", default="",
+                        description="Optional direct GIF image URL from Tenor, Klipy, or Giphy. It appears at the bottom of the embed. Only those providers are accepted."),
+        ],
+    ),
+    ModuleSpec(
         key="afk",
         label="AFK",
         emoji="💤",

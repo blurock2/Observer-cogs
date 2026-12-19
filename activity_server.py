@@ -1819,6 +1819,21 @@ class ActivityServer:
             max_length = 2000 if module.key == "verification" and spec.key == "message" else 4000
             if not isinstance(value, str) or len(value) > max_length:
                 raise web.HTTPBadRequest(text=f"Text values must be {max_length:,} characters or fewer")
+            if module.key == "welcomer" and spec.key == "gif_url":
+                value = value.strip()
+                if value:
+                    parsed = urlparse(value)
+                    hostname = (parsed.hostname or "").lower().rstrip(".")
+                    approved_domains = ("tenor.com", "klipy.com", "giphy.com")
+                    approved_host = any(
+                        hostname == domain or hostname.endswith(f".{domain}")
+                        for domain in approved_domains
+                    )
+                    if (parsed.scheme != "https" or not approved_host
+                            or parsed.username is not None or parsed.password is not None):
+                        raise web.HTTPBadRequest(
+                            text="Use a direct HTTPS GIF URL hosted by Tenor, Klipy, or Giphy"
+                        )
         elif spec.kind == "channel":
             if value in (None, ""):
                 value = None

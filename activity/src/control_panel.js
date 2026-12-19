@@ -108,7 +108,9 @@ function controlFor(module, setting) {
     field = `<div class="setting-control verification-message-control"><textarea id="${id}" maxlength="2000" data-setting-value="verification|message">${esc(text)}</textarea><div class="verification-message-actions">${save}<button class="save-setting" type="button" data-send-verification-panel>Save &amp; send verification message</button></div></div><small class="setting-timing">Save the text, then send it with the Verify button to the selected verification channel.</small>`;
   } else {
     const text = value == null ? "" : String(value);
-    const input = setting.kind === "integer"
+    const input = module.key === "welcomer" && setting.key === "gif_url"
+      ? `<input id="${id}" type="url" maxlength="4000" data-setting-value="${module.key}|${setting.key}" placeholder="https://media.tenor.com/.../tenor.gif" value="${esc(text)}">`
+      : setting.kind === "integer"
       ? `<input id="${id}" type="number" min="0" max="1000000" step="1" data-setting-value="${module.key}|${setting.key}" value="${esc(text)}">`
       : (/message|description|filter/i.test(setting.key) || text.length > 120
         ? `<textarea id="${id}" maxlength="4000" data-setting-value="${module.key}|${setting.key}">${esc(text)}</textarea>`
