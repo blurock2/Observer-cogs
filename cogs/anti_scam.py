@@ -56,6 +56,23 @@ from moderation_notifications import dm_moderation_action
 
 MODULE_KEY = "security"
 logger = logging.getLogger("observer.security")
+
+
+def _message_log_context(message: discord.Message) -> dict[str, object]:
+    guild = message.guild
+    channel = message.channel
+    author = message.author
+    return {
+        "error_source": "anti-scam on_message",
+        "error_event_name": "on_message",
+        "error_guild_id": getattr(guild, "id", None),
+        "error_guild_name": getattr(guild, "name", None),
+        "error_channel_id": getattr(channel, "id", None),
+        "error_channel_name": getattr(channel, "name", None),
+        "error_user_id": getattr(author, "id", None),
+    }
+
+
 ANTI_RAID_MODULE_KEY = "anti_raid"
 RAID_SETTING_KEYS = {
     "enabled": "raid_enabled",
@@ -1605,30 +1622,6 @@ class AntiScam(ObserverCog):
             self.bot.user is not None and message.author.id == self.bot.user.id
         ):
             return
-        member = message.author
-
-        if not isinstance(member, discord.Member):
-            try:
-                member = await message.guild.fetch_member(message.author.id)
-            except discord.NotFound:
-                logger.warning(
-                    "Could not resolve scam message author as guild member: "
-                    "guild=%s user=%s",
-                    message.guild.id,
-                    message.author.id,
-                )
-                member = None
-                
-            except (discord.Forbidden, discord.HTTPException):
-                logger.warning(
-                    "Could not resolve scam message author as guild member: "
-                    "guild=%s user=%s",
-                    message.guild.id,
-                    message.author.id,
-                    exc_info=True,
-                )
-                member = None
-        
         if not self._enabled(message.guild.id):
             return
         if self._has_scam_bypass_role(message):
@@ -1664,6 +1657,7 @@ class AntiScam(ObserverCog):
                         message.guild.id,
                         message.author.id,
                         exc_info=True,
+                    extra=_message_log_context(message),
                     )
                 self.activity_history_loaded.add(key)
         while activity:
@@ -1718,6 +1712,7 @@ class AntiScam(ObserverCog):
                     message.guild.id,
                     message.author.id,
                     exc_info=True,
+                    extra=_message_log_context(message),
                 )
         quarantined_until = self.scam_quarantine.get(key, 0)
         if quarantined_until > received_at and has_image_attachment:
@@ -1730,6 +1725,7 @@ class AntiScam(ObserverCog):
                     "Could not remove quarantined message %s in guild %s",
                     message.id,
                     message.guild.id,
+                    extra=_message_log_context(message),
                 )
             return
         if has_image_attachment:
@@ -1786,12 +1782,16 @@ class AntiScam(ObserverCog):
                 except discord.NotFound:
                     pass
                 except discord.HTTPException:
-                    logger.warning("Could not remove quarantined message %s in guild %s", message.id, message.guild.id)
+                    logger.warning(
+                        "Could not remove quarantined message %s in guild %s",
+                        message.id,
+                        message.guild.id,
+                        extra=_message_log_context(message),
+                    )
                 return
             if until and until <= time.monotonic():
                 self.scam_quarantine.pop(key, None)
             await self._process_scam_message(
-                member,
                 message,
                 key,
                 prepared_images={
@@ -1902,6 +1902,7 @@ class AntiScam(ObserverCog):
                     "Rapid repost cleanup had %s failure(s) in guild %s (types: %s)",
                     len(errors), message.guild.id,
                     ", ".join(sorted({type(error).__name__ for error in errors})),
+                    extra=_message_log_context(message),
                 )
         else:
             removed_count = 0
@@ -1926,7 +1927,6 @@ class AntiScam(ObserverCog):
 
     async def _process_scam_message(
         self,
-        member: discord.Member | None,
         message: discord.Message,
         alert_key: tuple[int, int],
         *,
@@ -2162,6 +2162,7 @@ class AntiScam(ObserverCog):
                     message.author.id,
                     message.guild.id,
                     ", ".join(sorted({type(error).__name__ for error in deletion_errors})),
+                    extra=_message_log_context(message),
                 )
             else:
                 deletion_result = f"Deleted {deleted_count} recent image message(s)"
