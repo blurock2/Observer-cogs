@@ -63,6 +63,7 @@ class MyBot(commands.Bot):
         "cogs.auto_responder",
         "cogs.todo",
         "cogs.afk",
+        "cogs.welcomer",
         "cogs.autoroles",
         "cogs.Bookmarks",
         "cogs.temproles",

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+from html import unescape
 from io import BytesIO
 import json
 import logging
@@ -12,7 +13,7 @@ import secrets
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from time import monotonic
-from urllib.parse import urlencode, urlparse
+from urllib.parse import urlencode, urljoin, urlparse
 
 from PIL import Image
 
@@ -203,6 +204,7 @@ class ActivityServer:
         app.router.add_get("/api/servers", self.servers)
         app.router.add_get("/api/control-panel/{guild_id}", self.control_panel)
         app.router.add_post("/api/control-panel/{guild_id}/setting", self.save_control_panel_setting)
+        app.router.add_post("/api/control-panel/{guild_id}/gif-check", self.check_welcome_gif)
         app.router.add_post("/api/control-panel/{guild_id}/auto-responses", self.save_auto_response)
         app.router.add_delete("/api/control-panel/{guild_id}/auto-responses/{response_id}", self.delete_auto_response)
         app.router.add_post("/api/control-panel/{guild_id}/ticket-panel", self.send_ticket_panel)
@@ -1628,7 +1630,7 @@ class ActivityServer:
         self._migrate_legacy_autoroles(guild.id)
         try:
             channels = await guild.fetch_channels()
-        except discord.HTTPException:
+        except (discord.HTTPException, discord.InvalidData):
             logger.info("Could not refresh channels for dashboard guild %s; using cache", guild.id)
             channels = list(guild.channels)
         try:
@@ -1765,6 +1767,138 @@ class ActivityServer:
             raise web.HTTPNotFound(text="Auto response not found")
         return web.json_response({"ok": True, "responses": self._auto_responses(guild.id)}, headers={"Cache-Control": "no-store"})
 
+    @staticmethod
+    def _validate_welcome_gif_url(value: str) -> str:
+        value = value.strip()
+        parsed = urlparse(value)
+        hostname = (parsed.hostname or "").lower().rstrip(".")
+        approved_domains = ("tenor.com", "klipy.com", "giphy.com")
+        approved_host = any(
+            hostname == domain or hostname.endswith(f".{domain}")
+            for domain in approved_domains
+        )
+        if (parsed.scheme != "https" or not approved_host
+                or parsed.username is not None or parsed.password is not None):
+            raise ValueError("GIF links must use HTTPS and come from Tenor, Klipy, or Giphy")
+        return value
+
+    async def _resolve_welcome_gif_url(self, value: str) -> str | None:
+        """Resolve provider share pages to direct image URLs for embeds."""
+        if self.session is None:
+            return None
+
+        try:
+            current_url = self._validate_welcome_gif_url(value)
+            for _ in range(5):
+                async with self.session.get(
+                    current_url,
+                    allow_redirects=False,
+                    headers={"User-Agent": "Discordbot/2.0"},
+                ) as response:
+                    if response.status in {301, 302, 303, 307, 308}:
+                        location = response.headers.get("Location")
+                        if not location:
+                            return None
+                        current_url = self._validate_welcome_gif_url(
+                            urljoin(current_url, location)
+                        )
+                        continue
+                    if response.status != 200:
+                        return None
+
+                    content_type = response.headers.get("Content-Type", "").split(";", 1)[0].lower()
+                    if content_type.startswith("image/"):
+                        return self._validate_welcome_gif_url(str(response.url))
+                    if content_type not in {"text/html", "application/xhtml+xml"}:
+                        return None
+
+                    body = await response.content.read(2 * 1024 * 1024 + 1)
+                    if len(body) > 2 * 1024 * 1024:
+                        return None
+                    html = body.decode("utf-8", errors="replace")
+
+                # Tenor publishes its animation formats in a small page-state
+                # JSON object. Prefer a lighter animated GIF variant for embeds.
+                cache_match = re.search(
+                    r'<script\b[^>]*\bid=["\']store-cache["\'][^>]*>(.*?)</script\s*>',
+                    html,
+                    re.IGNORECASE | re.DOTALL,
+                )
+                if cache_match:
+                    try:
+                        page_data = json.loads(cache_match.group(1))
+                        results = [
+                            result
+                            for item in page_data.get("gifs", {}).get("byId", {}).values()
+                            for result in item.get("results", [])
+                        ]
+                        for result in results:
+                            formats = result.get("media_formats", {})
+                            for format_name in ("mediumgif", "tinygif", "gif"):
+                                candidate = formats.get(format_name, {}).get("url")
+                                if candidate:
+                                    return self._validate_welcome_gif_url(candidate)
+                    except (AttributeError, TypeError, ValueError, json.JSONDecodeError):
+                        logger.debug("Could not parse Tenor GIF metadata", exc_info=True)
+
+                # KLIPY exposes the original animated asset in its GIF schema;
+                # its first Open Graph image can instead be a static preview.
+                schema_match = re.search(
+                    r'<script\b[^>]*\bid=["\']gif-schema["\'][^>]*>(.*?)</script\s*>',
+                    html,
+                    re.IGNORECASE | re.DOTALL,
+                )
+                if schema_match:
+                    try:
+                        schema_data = json.loads(schema_match.group(1))
+                        candidate = schema_data.get("contentUrl")
+                        if candidate:
+                            return self._validate_welcome_gif_url(
+                                urljoin(current_url, candidate)
+                            )
+                    except (AttributeError, TypeError, ValueError, json.JSONDecodeError):
+                        logger.debug("Could not parse KLIPY GIF metadata", exc_info=True)
+
+                # Other approved providers commonly expose their direct media
+                # through Open Graph metadata.
+                for tag in re.findall(r"<meta\b[^>]*>", html, re.IGNORECASE):
+                    property_match = re.search(r"\b(?:property|name)=[\"']([^\"']+)[\"']", tag, re.IGNORECASE)
+                    content_match = re.search(r"\bcontent=[\"']([^\"']+)[\"']", tag, re.IGNORECASE)
+                    if property_match and property_match.group(1).lower() in {"og:image", "twitter:image"} and content_match:
+                        try:
+                            return self._validate_welcome_gif_url(
+                                urljoin(current_url, unescape(content_match.group(1)))
+                            )
+                        except ValueError:
+                            continue
+                return None
+        except (aiohttp.ClientError, asyncio.TimeoutError, ValueError):
+            logger.debug("Could not resolve welcome GIF URL", exc_info=True)
+        return None
+
+    async def check_welcome_gif(self, request: web.Request) -> web.Response:
+        self._dashboard_guild(request)
+        try:
+            payload = await request.json()
+        except (ValueError, web.HTTPException):
+            raise web.HTTPBadRequest(text="Invalid GIF check request")
+        if (not isinstance(payload, dict) or not isinstance(payload.get("url"), str)
+                or len(payload["url"]) > 4000):
+            raise web.HTTPBadRequest(text="Provide a GIF URL of at most 4,000 characters")
+
+        url = payload["url"].strip()
+        try:
+            self._validate_welcome_gif_url(url)
+        except ValueError as error:
+            return web.json_response({"ok": True, "image_url": None, "warning": str(error)})
+
+        image_url = await self._resolve_welcome_gif_url(url)
+        return web.json_response({
+            "ok": True,
+            "image_url": image_url,
+            "warning": None if image_url else "Could not find a direct GIF image for this link.",
+        }, headers={"Cache-Control": "no-store"})
+
     async def save_control_panel_setting(self, request: web.Request) -> web.Response:
         _, guild = self._dashboard_guild(request)
         try:
@@ -1819,6 +1953,14 @@ class ActivityServer:
             max_length = 2000 if module.key == "verification" and spec.key == "message" else 4000
             if not isinstance(value, str) or len(value) > max_length:
                 raise web.HTTPBadRequest(text=f"Text values must be {max_length:,} characters or fewer")
+            if module.key == "welcomer" and spec.key == "gif_url":
+                value = value.strip()
+                if value:
+                    try:
+                        value = self._validate_welcome_gif_url(value)
+                    except ValueError as error:
+                        raise web.HTTPBadRequest(text=str(error))
+                    value = await self._resolve_welcome_gif_url(value) or value
         elif spec.kind == "channel":
             if value in (None, ""):
                 value = None

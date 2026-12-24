@@ -98,6 +98,9 @@ MAX_MESSAGE_QUOTER_ROLES = 10
 MODERATION_MODULE_KEY = "moderation"
 PUNISHMENT_ROLE_PREFIX = "punishment_role_"
 MAX_PUNISHMENT_ROLES = 25
+STICKY_ROLE_MODULE_KEY = "sticky_roles"
+STICKY_ROLE_PREFIX = "role_"
+MAX_STICKY_ROLES = 8
 
 
 # ============================================================ SQLite config store
@@ -304,6 +307,23 @@ class ModuleSpec:
 
 MODULES: list[ModuleSpec] = [
     ModuleSpec(
+        key="welcomer",
+        label="Welcomer",
+        emoji="👋",
+        description="Send a customizable welcome embed when a member joins.",
+        settings=[
+            SettingSpec("enabled", "Enabled", "toggle", default=False,
+                        description="Turn welcome messages on or off for this server."),
+            SettingSpec("channel", "Welcome channel", "channel",
+                        description="Choose any text channel. If left unset, Observer uses the server’s configured welcome/system channel."),
+            SettingSpec("message", "Welcome message", "text",
+                        default="Welcome to {server} {user}. You are the {number} member to join!",
+                        description="Message shown in the embed. Keywords: {user} mentions the joining member; {server} is the server name; {number} is their ordinal member number (1st, 2nd, 3rd, etc.)."),
+            SettingSpec("gif_url", "Welcome GIF URL", "text", default="",
+                        description="Optional GIF URL or share link from Tenor, Klipy, or Giphy. Observer tries to resolve share pages to direct images and checks whether the image loads."),
+        ],
+    ),
+    ModuleSpec(
         key="afk",
         label="AFK",
         emoji="💤",
@@ -331,6 +351,24 @@ MODULES: list[ModuleSpec] = [
             SettingSpec("bot_role_3", "Bot autorole 3", "role"),
             SettingSpec("bot_role_4", "Bot autorole 4", "role"),
             SettingSpec("bot_role_5", "Bot autorole 5", "role"),
+        ],
+    ),
+    ModuleSpec(
+        key=STICKY_ROLE_MODULE_KEY,
+        label="Sticky Roles",
+        emoji="📌",
+        description="Keep selected roles when members leave and rejoin, even if their username changes.",
+        settings=[
+            SettingSpec(
+                f"{STICKY_ROLE_PREFIX}{index}",
+                f"Sticky role {index}",
+                "role",
+                description=(
+                    "Members with this role keep it if they leave and rejoin. "
+                    "Observer needs Manage Roles and must be above the role."
+                ),
+            )
+            for index in range(1, MAX_STICKY_ROLES + 1)
         ],
     ),
     ModuleSpec(
@@ -1151,6 +1189,29 @@ def get_visible_punishment_role_specs(
     return sorted(visible, key=punishment_role_number)
 
 
+def get_visible_sticky_role_specs(
+    store: SetupConfigStore,
+    guild: discord.Guild,
+) -> list[SettingSpec]:
+    """Show configured sticky roles and one empty slot, up to eight roles."""
+    module = get_module(STICKY_ROLE_MODULE_KEY)
+    if module is None:
+        return []
+    configured = {
+        index for index, spec in enumerate(module.settings, start=1)
+        if store.get(guild.id, STICKY_ROLE_MODULE_KEY, spec.key, None) is not None
+    }
+    next_number = next(
+        (number for number in range(1, MAX_STICKY_ROLES + 1)
+         if number not in configured),
+        None,
+    )
+    return [
+        spec for index, spec in enumerate(module.settings, start=1)
+        if index in configured or index == next_number
+    ]
+
+
 # ============================================================ Value formatting helpers
 
 def format_value(guild: discord.Guild, value) -> str:
@@ -1291,6 +1352,12 @@ def get_module_settings(
             spec for spec in settings
             if not is_punishment_role_setting(spec) or spec.key in visible_roles
         ]
+    elif module.key == STICKY_ROLE_MODULE_KEY:
+        visible_roles = {
+            spec.key
+            for spec in get_visible_sticky_role_specs(store, guild)
+        }
+        settings = [spec for spec in settings if spec.key in visible_roles]
     return [
         spec for spec in settings
         if setting_visible(guild.id, module.key, spec.key)

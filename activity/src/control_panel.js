@@ -108,16 +108,90 @@ function controlFor(module, setting) {
     field = `<div class="setting-control verification-message-control"><textarea id="${id}" maxlength="2000" data-setting-value="verification|message">${esc(text)}</textarea><div class="verification-message-actions">${save}<button class="save-setting" type="button" data-send-verification-panel>Save &amp; send verification message</button></div></div><small class="setting-timing">Save the text, then send it with the Verify button to the selected verification channel.</small>`;
   } else {
     const text = value == null ? "" : String(value);
-    const input = setting.kind === "integer"
+    const input = module.key === "welcomer" && setting.key === "gif_url"
+      ? `<input id="${id}" type="url" maxlength="4000" data-setting-value="${module.key}|${setting.key}" data-gif-url-check placeholder="https://media.tenor.com/.../tenor.gif" value="${esc(text)}">`
+      : setting.kind === "integer"
       ? `<input id="${id}" type="number" min="0" max="1000000" step="1" data-setting-value="${module.key}|${setting.key}" value="${esc(text)}">`
       : (/message|description|filter/i.test(setting.key) || text.length > 120
         ? `<textarea id="${id}" maxlength="4000" data-setting-value="${module.key}|${setting.key}">${esc(text)}</textarea>`
         : `<input id="${id}" type="text" maxlength="4000" data-setting-value="${module.key}|${setting.key}" value="${esc(text)}">`);
-    field = `<div class="setting-control">${input}${save}</div><small class="setting-timing">Save this setting to apply your changes</small>`;
+    field = module.key === "welcomer" && setting.key === "gif_url"
+      ? `<div class="setting-control">${input}${save}</div><small class="setting-timing gif-check-status" data-gif-check-status role="status" aria-live="polite">Add a GIF link to check whether the image loads.</small>`
+      : `<div class="setting-control">${input}${save}</div><small class="setting-timing">Save this setting to apply your changes</small>`;
   }
   const warning = /experimental|permanently|ban automatically/i.test(`${setting.label} ${setting.description}`) ? " setting-warning" : "";
   const help = settingHelpText(module, setting);
   return `<section class="setting-row${warning}"><div class="setting-copy"><div class="setting-label-line"><label for="${id}">${esc(setting.label)}</label><span class="setting-help-wrap"><button class="setting-help" type="button" aria-label="Help: ${esc(setting.label)}" aria-describedby="${id}-help">?</button><span class="setting-help-popout" id="${id}-help" role="tooltip">${esc(help)}</span></span></div>${setting.description ? `<small>${esc(setting.description)}</small>` : ""}</div><div class="setting-widget">${field}</div></section>`;
+}
+
+function checkWelcomeGif(input) {
+  const status = input.closest(".setting-widget")?.querySelector("[data-gif-check-status]");
+  if (!status) return;
+
+  const sequence = (Number(input.dataset.gifCheckSequence) || 0) + 1;
+  input.dataset.gifCheckSequence = String(sequence);
+  clearTimeout(input.gifCheckTimer);
+  const url = input.value.trim();
+  status.classList.remove("gif-check-success", "gif-check-warning");
+
+  if (!url) {
+    status.textContent = "Add a GIF link to check whether the image loads.";
+    return;
+  }
+
+  let parsed;
+  try {
+    parsed = new URL(url);
+  } catch {
+    status.classList.add("gif-check-warning");
+    status.textContent = "This link could not be checked and may not load in the welcome embed.";
+    return;
+  }
+  const host = parsed.hostname.toLowerCase().replace(/\.$/, "");
+  const allowedHosts = ["tenor.com", "klipy.com", "giphy.com"];
+  const approvedHost = allowedHosts.some((domain) => host === domain || host.endsWith(`.${domain}`));
+  if (parsed.protocol !== "https:" || !approvedHost) {
+    status.classList.add("gif-check-warning");
+    status.textContent = "Use an HTTPS GIF link from Tenor, Klipy, or Giphy. This link may not load.";
+    return;
+  }
+
+  status.textContent = "Finding and checking the GIF image…";
+  input.gifCheckTimer = setTimeout(async () => {
+    let imageUrl;
+    try {
+      const result = await api(`/api/control-panel/${encodeURIComponent(guildId)}/gif-check`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url }),
+      });
+      imageUrl = result.image_url;
+    } catch {
+      imageUrl = null;
+    }
+    if (Number(input.dataset.gifCheckSequence) !== sequence) return;
+    if (!imageUrl) {
+      status.classList.add("gif-check-warning");
+      status.textContent = "Could not find a direct GIF image for this link. It may not appear in the welcome embed.";
+      return;
+    }
+
+    const image = new Image();
+    image.referrerPolicy = "no-referrer";
+    const finish = (loaded) => {
+      if (Number(input.dataset.gifCheckSequence) !== sequence) return;
+      clearTimeout(input.gifCheckTimer);
+      status.classList.toggle("gif-check-success", loaded);
+      status.classList.toggle("gif-check-warning", !loaded);
+      status.textContent = loaded
+        ? "Image loaded in your browser. Discord may still display it differently."
+        : "Could not load this image here. It may not appear in the welcome embed.";
+    };
+    input.gifCheckTimer = setTimeout(() => finish(false), 8000);
+    image.onload = () => finish(image.naturalWidth > 0 && image.naturalHeight > 0);
+    image.onerror = () => finish(false);
+    image.src = imageUrl;
+  }, 400);
 }
 
 function autoResponseEditor(module) {
@@ -156,6 +230,7 @@ function renderEditor(key, animate = true, force = false) {
 
   selectedModule = key;
   editor.innerHTML = markup;
+  editor.querySelectorAll("[data-gif-url-check]").forEach(checkWelcomeGif);
   // Activate the dialog synchronously. Deferring visibility to requestAnimationFrame
   // while locking body scrolling can leave the whole dashboard unusable if the
   // animation frame is delayed or throttled.
@@ -193,7 +268,8 @@ function activityPanel() {
 }
 
 async function save(moduleKey, key, value) {
-  await api(`/api/control-panel/${encodeURIComponent(guildId)}/setting`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ module: moduleKey, key, value }) });
+  const isStickyRoleSlot = moduleKey === "sticky_roles" && /^role_\d+$/.test(key);
+  const result = await api(`/api/control-panel/${encodeURIComponent(guildId)}/setting`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ module: moduleKey, key, value }) });
   const module = panel.modules.find((item) => item.key === moduleKey);
   const setting = module?.settings.find((item) => item.key === key);
   if (moduleKey === "moderation" && /^punishment_role_\d+$/.test(key)) {
@@ -205,8 +281,39 @@ async function save(moduleKey, key, value) {
       if (setting) setting.value = value;
       console.warn("Could not refresh punishment role slots", error);
     }
+  } else if (isStickyRoleSlot) {
+    setting.value = result.value;
+    const slot = Number(key.slice("role_".length));
+    if (setting.value != null && slot < 8 && !module.settings.some((item) => item.key === `role_${slot + 1}`)) {
+      const next = { ...setting, key: `role_${slot + 1}`, label: `Sticky role ${slot + 1}`, default: null, value: null };
+      module.settings.push(next);
+      document.querySelector(".settings-list")?.insertAdjacentHTML("beforeend", controlFor(module, next));
+    }
+    const highestFilled = module.settings.reduce((highest, item) => {
+      const number = Number(item.key.slice("role_".length));
+      const field = document.querySelector(`[data-setting-value="${moduleKey}|${item.key}"]`);
+      const otherDraft = item.key !== key && dirtySettings.has(`${moduleKey}|${item.key}`);
+      return item.value != null || field?.value || otherDraft
+        ? Math.max(highest, number)
+        : highest;
+    }, 0);
+    const lastVisible = Math.min(8, highestFilled + 1);
+    module.settings = module.settings.filter((item) => {
+      const number = Number(item.key.slice("role_".length));
+      if (number <= lastVisible) return true;
+      document.querySelector(`[data-setting-value="${moduleKey}|${item.key}"]`)?.closest(".setting-row")?.remove();
+      dirtySettings.delete(`${moduleKey}|${item.key}`);
+      return false;
+    });
   } else if (setting) {
-    setting.value = value;
+    setting.value = result.value ?? value;
+    if (moduleKey === "welcomer" && key === "gif_url") {
+      const input = document.querySelector('[data-gif-url-check]');
+      if (input) {
+        input.value = String(setting.value || "");
+        checkWelcomeGif(input);
+      }
+    }
   }
   dirtySettings.delete(`${moduleKey}|${key}`);
   renderCards();
@@ -419,6 +526,8 @@ function render() {
       dirtySettings.add(`${moduleKey}|${key}`);
       document.querySelectorAll("[data-save-all]").forEach((button) => { button.disabled = false; });
     }
+    const gifField = event.target.closest("[data-gif-url-check]");
+    if (gifField) checkWelcomeGif(gifField);
     const ticketField = event.target.closest("[data-ticket-field]");
     if (ticketField) {
       const ticket = ticketField.closest(".ticket-panel-fields")?.querySelector("[data-save-ticket]")?.dataset.saveTicket;

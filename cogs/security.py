@@ -438,6 +438,15 @@ class SecurityCog(ObserverCog):
             for signal in signals
         )
         if (advertising_violation or self._bool_setting(message.guild.id, "delete_scam_messages", False)) and (advertising_violation or strong_signal or contextual_signal):
+            error_context = {
+                "error_source": "security.message_delete",
+                "error_guild_id": message.guild.id,
+                "error_user_id": message.author.id,
+                "error_channel_id": message.channel.id,
+                "error_event_name": "on_message",
+                "error_guild_name": message.guild.name,
+                "error_channel_name": getattr(message.channel, "name", None),
+            }
             try:
                 try:
                     await message.delete(reason="Possible scam message flagged")
@@ -451,6 +460,8 @@ class SecurityCog(ObserverCog):
                     "Could not delete flagged scam message %s in guild %s: missing permissions",
                     message.id,
                     message.guild.id,
+                    exc_info=True,
+                    extra=error_context,
                 )
             except discord.NotFound:
                 deletion_result = "Message was already deleted"
@@ -461,6 +472,8 @@ class SecurityCog(ObserverCog):
                     message.id,
                     message.guild.id,
                     error,
+                    exc_info=True,
+                    extra=error_context,
                 )
             else:
                 deletion_result = "Message deleted"
