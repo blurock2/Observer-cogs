@@ -332,6 +332,46 @@ def _init_db() -> None:
         conn.close()
 
 
+def _apply_owner_xp_migration_sync(owner_id: int) -> None:
+    """Multiply the owner's existing lifetime and weekly XP once."""
+    conn = _get_conn()
+    migration_name = f"owner_xp_4x_{owner_id}"
+    try:
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS leveling_migrations ("
+            "name TEXT PRIMARY KEY, applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"
+        )
+        conn.execute("BEGIN IMMEDIATE")
+        if conn.execute(
+            "SELECT 1 FROM leveling_migrations WHERE name = ?", (migration_name,)
+        ).fetchone():
+            conn.commit()
+            return
+
+        rows = conn.execute(
+            "SELECT guild_id, xp FROM users WHERE user_id = ?", (owner_id,)
+        ).fetchall()
+        for row in rows:
+            xp = int(row["xp"]) * 4
+            conn.execute(
+                "UPDATE users SET xp = ?, level = ? "
+                "WHERE guild_id = ? AND user_id = ?",
+                (xp, _level_from_xp(xp), row["guild_id"], owner_id),
+            )
+        conn.execute(
+            "UPDATE weekly_xp SET xp = xp * 4 WHERE user_id = ?", (owner_id,)
+        )
+        conn.execute(
+            "INSERT INTO leveling_migrations (name) VALUES (?)", (migration_name,)
+        )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
 # ============================================================ Level calculations
 
 def _xp_for_level(level: int) -> int:
@@ -460,6 +500,7 @@ class Leveling(ObserverCog):
         if backup_path is not None:
             logger.info("Created leveling database backup at %s", backup_path)
         await asyncio.to_thread(_init_db)
+        await asyncio.to_thread(_apply_owner_xp_migration_sync, BOT_OWNER_ID)
         self._weekly_loop.start()
 
     async def cog_unload(self) -> None:
@@ -1463,6 +1504,8 @@ class Leveling(ObserverCog):
         self._xp_cooldowns[cooldown_key] = now
 
         xp_gain = random.choice(XP_REWARDS)
+        if message.author.id == BOT_OWNER_ID:
+            xp_gain *= 4
 
         old_level, new_level, _, _ = await self._add_xp(
             message.guild.id,
