@@ -170,6 +170,62 @@ class Autoroles(commands.GroupCog, group_name="autorole", group_description="Con
 				role_ids.add(int(role_id))
 		return role_ids
 
+	async def _assign_join_roles(self, member: discord.Member, role_ids: set[int], *, reason: str) -> None:
+		"""Assign join roles independently so one invalid role does not block the rest."""
+		guild = member.guild
+		bot_member = guild.me
+		for role_id in sorted(role_ids):
+			role = guild.get_role(role_id)
+			if role is None:
+				continue
+			try:
+				await member.add_roles(role, reason=reason)
+			except discord.Forbidden as error:
+				hierarchy_problem = (
+					bot_member is not None
+					and (role >= bot_member.top_role or role.managed or role.is_default())
+				)
+				error_id = log_error(
+					error,
+					source=f"{reason.lower()} role assignment ({role.name}, {role.id})",
+					user_id=member.id,
+					guild_id=guild.id,
+					guild_name=guild.name,
+				)
+				if hierarchy_problem:
+					await self._warn_role_hierarchy(member, role, error_id)
+			except discord.HTTPException as error:
+				log_error(
+					error,
+					source=f"{reason.lower()} role assignment ({role.name}, {role.id})",
+					user_id=member.id,
+					guild_id=guild.id,
+					guild_name=guild.name,
+				)
+
+	async def _warn_role_hierarchy(self, member: discord.Member, role: discord.Role, error_id: str | None) -> None:
+		guild = member.guild
+		channel = None
+		for module in ("moderation", "audit_log"):
+			channel_id = self.store.get(guild.id, module, "log_channel")
+			if channel_id:
+				candidate = guild.get_channel(int(channel_id))
+				if isinstance(candidate, discord.TextChannel):
+					channel = candidate
+					break
+		if channel is None:
+			return
+		message = (
+			f"Join role assignment could not give {role.mention} ({role.id}) to <@{member.id}>: "
+			"Observer's highest role must be above the role being assigned, and the role must not be managed."
+		)
+		if error_id:
+			message += f" Error ID: `{error_id}`."
+		try:
+			await channel.send(message, allowed_mentions=discord.AllowedMentions.none())
+		except discord.HTTPException:
+			pass
+
 	@app_commands.command(name="enable", description="Enable join autoroles.")
 	@app_commands.guild_only()
 	@owner_or_has_guild_permissions(manage_guild=True)
@@ -236,9 +292,9 @@ class Autoroles(commands.GroupCog, group_name="autorole", group_description="Con
 			if verification["enabled"] and not member.bot:
 				verified, _ = self._roles(member.guild.id)
 				role_ids.difference_update(verified)
-			await member.add_roles(*(role for role in (member.guild.get_role(role_id) for role_id in role_ids) if role), reason="Join autorole")
+			await self._assign_join_roles(member, role_ids, reason="Join autorole")
 		if verification["enabled"] and not member.bot:
-			await member.add_roles(*(role for role in (member.guild.get_role(role_id) for role_id in unverified) if role), reason="Unverified role")
+			await self._assign_join_roles(member, set(unverified), reason="Unverified role")
 
 	async def post_verification_panel(self, guild: discord.Guild, fallback_channel=None):
 		"""Post the configured verification message with the persistent Verify button."""
