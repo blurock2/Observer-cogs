@@ -38,7 +38,7 @@ async def dm_moderation_action(
             content += f", for {duration}"
     elif action_key in {"kick"}:
         content = f'You have been Kicked from {guild.name} for "{reason_text}"'
-    elif action_key.startswith("timeout") or action_key.startswith("mute"):
+    elif action_key.startswith(("timeout", "mute")):
         if duration is None and " for " in action:
             duration = action.split(" for ", 1)[1]
         if duration:

@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from error_handling import ErrorHandledModal, ObserverCog
-
 import discord
 from discord import app_commands
 from discord.ext import commands
@@ -9,6 +7,7 @@ from discord.ext import commands
 from cogs.config import is_bot_owner
 from cogs.setup_ui import DB_PATH, SetupConfigStore
 from database import TagStore
+from error_handling import ErrorHandledModal, ObserverCog
 
 MODULE_KEY = "tags"
 MAX_TAG_NAME_LENGTH = 50

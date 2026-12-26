@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from error_handling import ObserverCog
-
 import asyncio
 import json
 import logging
@@ -13,6 +11,7 @@ from discord.ext import commands
 
 from cogs.setup_ui import DB_PATH, SetupConfigStore
 from database import ModerationCaseStore, connect_sqlite
+from error_handling import ObserverCog
 
 MODULE_KEY = "audit_log"
 MAX_IGNORED_CHANNELS = 5

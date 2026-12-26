@@ -1,6 +1,4 @@
 
-from error_handling import ObserverCog, handle_interaction_error
-
 import discord
 from discord import app_commands
 from discord.ext import commands
@@ -8,6 +6,7 @@ from discord.ext import commands
 # Shared setup store (written by the /setup dashboard). setup_ui is
 # loaded before this cog in bot.EXTENSIONS, so the import is safe.
 from cogs.setup_ui import DB_PATH, SetupConfigStore
+from error_handling import ObserverCog, handle_interaction_error
 
 MODULE_KEY = "reaction_roles"
 
@@ -463,3 +462,6 @@ class ReactionRoles(ObserverCog):
 
 async def setup(bot: commands.Bot) -> None:
     await bot.add_cog(ReactionRoles(bot))
+    from cogs.setup_actions import remove_setup_commands
+
+    remove_setup_commands(bot, "reaction_roles")

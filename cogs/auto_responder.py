@@ -256,7 +256,7 @@ def _response_match(
 
 
 class ResponseDetailsModal(ErrorHandledModal):
-    def __init__(self, cog: "AutoResponder", triggers: list[str], guild_id: int, response: dict[str, Any] | None = None):
+    def __init__(self, cog: AutoResponder, triggers: list[str], guild_id: int, response: dict[str, Any] | None = None):
         super().__init__(title="Edit auto response" if response else "Set auto response reply")
         self.cog = cog
         self.triggers = triggers
@@ -302,7 +302,7 @@ class ResponseDetailsModal(ErrorHandledModal):
 
 
 class TriggerWordsModal(ErrorHandledModal):
-    def __init__(self, cog: "AutoResponder", guild_id: int, response: dict[str, Any] | None = None):
+    def __init__(self, cog: AutoResponder, guild_id: int, response: dict[str, Any] | None = None):
         super().__init__(title="Edit trigger words" if response else "Enter trigger words")
         self.cog = cog
         self.guild_id = guild_id
@@ -331,7 +331,7 @@ class TriggerWordsModal(ErrorHandledModal):
 
 
 class ResponseDetailsView(discord.ui.View):
-    def __init__(self, cog: "AutoResponder", guild_id: int, triggers: list[str], response: dict[str, Any] | None = None):
+    def __init__(self, cog: AutoResponder, guild_id: int, triggers: list[str], response: dict[str, Any] | None = None):
         super().__init__(timeout=300)
         self.cog = cog
         self.guild_id = guild_id
@@ -352,7 +352,7 @@ class ResponseDetailsView(discord.ui.View):
 
 
 class RequiredContextModal(ErrorHandledModal):
-    def __init__(self, cog: "AutoResponder", guild_id: int, response: dict[str, Any]):
+    def __init__(self, cog: AutoResponder, guild_id: int, response: dict[str, Any]):
         super().__init__(title="Required context groups")
         self.cog = cog
         self.guild_id = guild_id
@@ -389,7 +389,7 @@ class RequiredContextModal(ErrorHandledModal):
 
 
 class ResponseManagementView(discord.ui.View):
-    def __init__(self, cog: "AutoResponder", guild_id: int, response: dict[str, Any]):
+    def __init__(self, cog: AutoResponder, guild_id: int, response: dict[str, Any]):
         super().__init__(timeout=600)
         self.cog = cog
         self.guild_id = guild_id
@@ -437,7 +437,7 @@ class ResponseManagementView(discord.ui.View):
 
 
 class AutoResponderPanelView(discord.ui.View):
-    def __init__(self, cog: "AutoResponder", guild_id: int, page: int = 0):
+    def __init__(self, cog: AutoResponder, guild_id: int, page: int = 0):
         super().__init__(timeout=600)
         self.cog = cog
         self.guild_id = guild_id

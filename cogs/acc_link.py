@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from error_handling import ObserverCog
-
 import html
 import json
 import re
@@ -19,6 +17,7 @@ from discord.ext import commands
 
 from cogs.setup_ui import DB_PATH, SetupConfigStore
 from database import sqlite_transaction
+from error_handling import ObserverCog
 
 EMBED_COLOR = 0x96EDF1
 MODULE_KEY = "acc_link"

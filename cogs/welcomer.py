@@ -1,14 +1,13 @@
 from __future__ import annotations
 
-from io import BytesIO
 import logging
+from io import BytesIO
 
 import discord
 from discord.ext import commands
 from PIL import Image, UnidentifiedImageError
 
 from cogs.setup_ui import DB_PATH, SetupConfigStore
-
 
 logger = logging.getLogger("observer.welcomer")
 DEFAULT_EMBED_COLOR = 0x96EDF1

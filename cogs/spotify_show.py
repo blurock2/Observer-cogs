@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from error_handling import ObserverCog
-
 import asyncio
 import logging
 import re
@@ -17,6 +15,7 @@ from PIL import Image
 # Reuse the same config store the setup dashboard writes to, so the
 # "Spotify" module's Enabled toggle actually controls this cog.
 from cogs.setup_ui import DB_PATH, SetupConfigStore
+from error_handling import ObserverCog
 
 logger = logging.getLogger(__name__)
 

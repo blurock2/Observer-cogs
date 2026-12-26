@@ -161,6 +161,64 @@ class Autoroles(commands.GroupCog, group_name="autorole", group_description="Con
 				unverified_ids.add(int(unverified_id))
 		return list(verified_ids), list(unverified_ids)
 
+	def configured_role_ids(self, guild_id: int, kind: str) -> set[int]:
+		"""Return the complete role list, including legacy setup slots."""
+		if kind == "verified":
+			return set(self._roles(guild_id)[0])
+		if kind == "unverified":
+			return set(self._roles(guild_id)[1])
+		if kind not in {"member", "bot"}:
+			raise ValueError(f"Unknown autorole list: {kind}")
+
+		with connect_sqlite(DB_PATH) as db:
+			rows = db.execute(
+				"SELECT role_id FROM guild_autoroles WHERE guild_id = ? AND is_bot = ?",
+				(guild_id, int(kind == "bot")),
+			).fetchall()
+		role_ids = {int(row["role_id"]) for row in rows}
+		prefix = "bot_role_" if kind == "bot" else "member_role_"
+		for index in range(1, 6):
+			try:
+				role_ids.add(int(self.store.get(guild_id, "autorole", f"{prefix}{index}")))
+			except (TypeError, ValueError):
+				continue
+		return role_ids
+
+	def replace_role_ids(self, guild_id: int, kind: str, role_ids: set[int]) -> None:
+		"""Replace a setup dashboard role list while retaining legacy settings."""
+		role_ids = {int(role_id) for role_id in role_ids if int(role_id) > 0}
+		if kind in {"verified", "unverified"}:
+			table = "guild_verified_roles" if kind == "verified" else "guild_unverified_roles"
+			with connect_sqlite(DB_PATH) as db:
+				db.execute(f"DELETE FROM {table} WHERE guild_id = ?", (guild_id,))
+				db.executemany(
+					f"INSERT INTO {table} (guild_id, role_id) VALUES (?, ?)",
+					[(guild_id, role_id) for role_id in sorted(role_ids)],
+				)
+			prefix = f"{kind}_role_"
+		elif kind in {"member", "bot"}:
+			with connect_sqlite(DB_PATH) as db:
+				db.execute(
+					"DELETE FROM guild_autoroles WHERE guild_id = ? AND is_bot = ?",
+					(guild_id, int(kind == "bot")),
+				)
+				db.executemany(
+					"INSERT INTO guild_autoroles (guild_id, role_id, is_bot) VALUES (?, ?, ?)",
+					[(guild_id, role_id, int(kind == "bot")) for role_id in sorted(role_ids)],
+				)
+			prefix = "bot_role_" if kind == "bot" else "member_role_"
+		else:
+			raise ValueError(f"Unknown autorole list: {kind}")
+
+		for index in range(1, 6):
+			key = f"{prefix}{index}"
+			try:
+				legacy_id = int(self.store.get(guild_id, "autorole" if kind in {"member", "bot"} else "verification", key))
+			except (TypeError, ValueError):
+				continue
+			if legacy_id not in role_ids:
+				self.store.delete(guild_id, "autorole" if kind in {"member", "bot"} else "verification", key)
+
 	def _autorole_ids(self, guild_id: int, is_bot: bool, stored_rows) -> set[int]:
 		role_ids = {row["role_id"] for row in stored_rows}
 		prefix = "bot_role_" if is_bot else "member_role_"
@@ -314,7 +372,7 @@ class Autoroles(commands.GroupCog, group_name="autorole", group_description="Con
 		self.store.set(guild.id, "verification", "enabled", True)
 		return channel
 
-	@app_commands.command(name="setup", description="Post or update the verification button.")
+	@verify_group.command(name="post", description="Post or update the verification button.")
 	@app_commands.guild_only()
 	@owner_or_has_guild_permissions(manage_guild=True)
 	async def verify_setup(self, interaction: discord.Interaction):
@@ -401,3 +459,6 @@ async def setup(bot: commands.Bot):
 	bot.tree.remove_command("verify")
 	bot.tree.add_command(verify_group)
 	bot.add_view(VerifyView(cog))
+	from cogs.setup_actions import remove_setup_commands
+
+	remove_setup_commands(bot, "autoroles")

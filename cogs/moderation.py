@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from error_handling import ErrorHandledModal, ErrorHandledView, ObserverCog
-
 import json
 import logging
 import os
@@ -28,6 +26,7 @@ from database import (
     ModerationCaseStore,
     PunishmentRoleStore,
 )
+from error_handling import ErrorHandledModal, ErrorHandledView, ObserverCog
 from moderation_notifications import dm_moderation_action
 
 DEFAULT_LOG_COLOR = 0x96EDF1
@@ -1360,6 +1359,19 @@ class ModerationCog(ObserverCog):
         Normal moderation logs never ping the moderator role. Only report
         messages use the optional moderator-role notification.
         """
+        if not any((action_id, action_ids, case_id, case_ids)) and action.casefold() != "purge":
+            case_id = self.cases.create_case(
+                guild.id,
+                action.casefold().split(" ", 1)[0],
+                target.id,
+                moderator.id,
+                reason or "No reason provided",
+                status="resolved",
+            )
+            target_name = getattr(target, "display_name", None) or getattr(target, "name", None)
+            if target_name:
+                self.cases.add_name(guild.id, target.id, target_name)
+
         channel = await self._get_log_channel(guild)
 
         if channel is None:

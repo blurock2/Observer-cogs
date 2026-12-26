@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from error_handling import ErrorHandledView, ObserverCog, handle_interaction_error
-
 import io
 import logging
 from pathlib import Path
@@ -18,6 +16,7 @@ from cogs.setup_ui import (
     owner_or_has_permissions,
 )
 from database import RelayConfigStore
+from error_handling import ErrorHandledView, ObserverCog, handle_interaction_error
 
 CONFIG_FILE = Path("message_relay_config.json")
 RELAY_STORE = RelayConfigStore(DB_PATH, Path(__file__).resolve().parent.parent / CONFIG_FILE)
@@ -794,3 +793,6 @@ class MessageRelay(ObserverCog):
 
 async def setup(bot: commands.Bot) -> None:
     await bot.add_cog(MessageRelay(bot))
+    from cogs.setup_actions import remove_setup_commands
+
+    remove_setup_commands(bot, "message_relay")

@@ -15,7 +15,6 @@ from cogs.setup_ui import DB_PATH, SetupConfigStore, owner_or_has_guild_permissi
 from database import ModerationCaseStore
 from error_handling import ObserverCog, log_error
 
-
 logger = logging.getLogger("observer.anti_raid")
 
 

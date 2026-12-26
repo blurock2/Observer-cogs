@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from error_handling import ErrorHandledModal, ErrorHandledView, ObserverCog
-
 import asyncio
 import logging
 
@@ -21,6 +19,7 @@ from cogs.setup_ui import (
     get_ticket_reason_options,
     owner_or_has_permissions,
 )
+from error_handling import ErrorHandledModal, ErrorHandledView, ObserverCog
 
 MODULE_KEY = "tickets"
 NO_MENTIONS = discord.AllowedMentions.none()

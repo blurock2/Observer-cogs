@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from error_handling import ObserverCog
-
 import logging
 from pathlib import Path
 
@@ -12,6 +10,7 @@ from discord.ext import commands
 
 from cogs.setup_ui import DB_PATH, SetupConfigStore
 from database import sqlite_transaction
+from error_handling import ObserverCog
 
 DATABASE_PATH = Path(DB_PATH)
 EMBED_COLOR = 0x96EDF1

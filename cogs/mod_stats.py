@@ -79,14 +79,22 @@ class ModerationStatsStore:
                 """,
                 (guild_id, moderator_id),
             ).fetchone()
-            appeal_row = conn.execute(
-                "SELECT "
-                "SUM(CASE WHEN status = 'accepted' THEN 1 ELSE 0 END) AS accepted, "
-                "SUM(CASE WHEN status = 'rejected' THEN 1 ELSE 0 END) AS rejected "
-                "FROM moderation_ban_appeals "
-                "WHERE guild_id = ? AND reviewed_by = ?",
-                (guild_id, moderator_id),
+            has_appeals = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' "
+                "AND name = 'moderation_ban_appeals'"
             ).fetchone()
+            appeal_row = (
+                conn.execute(
+                    "SELECT "
+                    "SUM(CASE WHEN status = 'accepted' THEN 1 ELSE 0 END) AS accepted, "
+                    "SUM(CASE WHEN status = 'rejected' THEN 1 ELSE 0 END) AS rejected "
+                    "FROM moderation_ban_appeals "
+                    "WHERE guild_id = ? AND reviewed_by = ?",
+                    (guild_id, moderator_id),
+                ).fetchone()
+                if has_appeals
+                else {"accepted": 0, "rejected": 0}
+            )
 
         if row is None:
             row_stats = defaults.copy()

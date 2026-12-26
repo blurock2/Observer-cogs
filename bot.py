@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-import asyncio
 import ast
+import asyncio
 import importlib
 import json
 import logging
@@ -15,13 +15,22 @@ from discord import app_commands
 from discord.ext import commands
 from dotenv import load_dotenv
 
-from cogs.config import BOT_OWNER_ID, RESTRICTED_BOT_ID, OBSERVER_SUPPORT_GUILD_ID, is_bot_owner
+from activity_server import ActivityServer
+from cogs.config import (
+    BOT_OWNER_ID,
+    OBSERVER_SUPPORT_GUILD_ID,
+    RESTRICTED_BOT_ID,
+    is_bot_owner,
+)
 from cogs.setup_ui import DB_PATH, SetupConfigStore
 from database import cleanup_old_backups, migrate_legacy_databases
-from logging_config import configure_logging
+from error_handling import (
+    handle_event_error,
+    handle_interaction_error,
+    handle_prefix_error,
+)
 from error_reporting import ErrorReporter
-from error_handling import handle_event_error, handle_interaction_error, handle_prefix_error
-from activity_server import ActivityServer
+from logging_config import configure_logging
 
 load_dotenv()
 configure_logging()
@@ -91,6 +100,7 @@ class MyBot(commands.Bot):
         "cogs.help",
         "cogs.leveling",
         "cogs.weather",
+        "cogs.steam_free",
         "cogs.spotify_show",
         "cogs.app_bridge",
         "cogs.supporter_roles",
@@ -233,10 +243,10 @@ def _check_local_files_and_database() -> list[tuple[str, str, bool]]:
             syntax_errors.append(f"{relative}{location}: {type(error).__name__}")
 
     if syntax_errors:
-        files_summary = f"⚠️ {len(syntax_errors)} issue(s) in {len(python_files)} Python files\n" + "\n".join(syntax_errors[:3])
+        files_summary = f"[WARN] {len(syntax_errors)} issue(s) in {len(python_files)} Python files\n" + "\n".join(syntax_errors[:3])
         files_ok = False
     else:
-        files_summary = f"✅ {len(python_files)} Python files parse cleanly"
+        files_summary = f"[OK] {len(python_files)} Python files parse cleanly"
         files_ok = True
 
     data_dir = project_root / "data"
@@ -249,14 +259,14 @@ def _check_local_files_and_database() -> list[tuple[str, str, bool]]:
         except (OSError, UnicodeError, json.JSONDecodeError) as error:
             json_errors.append(f"{path.name}: {type(error).__name__}")
     if json_errors:
-        files_summary += f"\n⚠️ {len(json_errors)} invalid data JSON file(s): " + ", ".join(json_errors[:3])
+        files_summary += f"\n[WARN] {len(json_errors)} invalid data JSON file(s): " + ", ".join(json_errors[:3])
         files_ok = False
     else:
-        files_summary += f"\n✅ {len(json_files)} data JSON files parse cleanly"
+        files_summary += f"\n[OK] {len(json_files)} data JSON files parse cleanly"
 
     database_path = project_root / "data" / "bot.db"
     if not database_path.is_file():
-        database_summary = f"❌ Missing `{database_path.relative_to(project_root)}`"
+        database_summary = f"[ERROR] Missing `{database_path.relative_to(project_root)}`"
         database_ok = False
     else:
         try:
@@ -267,13 +277,13 @@ def _check_local_files_and_database() -> list[tuple[str, str, bool]]:
             finally:
                 connection.close()
             if result and result[0] == "ok":
-                database_summary = f"✅ `{database_path.relative_to(project_root)}` passed SQLite quick_check"
+                database_summary = f"[OK] `{database_path.relative_to(project_root)}` passed SQLite quick_check"
                 database_ok = True
             else:
-                database_summary = f"❌ SQLite quick_check: {result[0] if result else 'no result'}"
+                database_summary = f"[ERROR] SQLite quick_check: {result[0] if result else 'no result'}"
                 database_ok = False
         except (OSError, sqlite3.Error) as error:
-            database_summary = f"❌ SQLite check failed: {type(error).__name__}: {error}"
+            database_summary = f"[ERROR] SQLite check failed: {type(error).__name__}: {error}"
             database_ok = False
 
     return [
@@ -288,40 +298,40 @@ async def _make_status_embed() -> discord.Embed:
     gateway_ok = bot.is_ready() and not bot.is_closed()
     latency_ms = bot.latency * 1000 if gateway_ok else None
     gateway_summary = (
-        f"✅ Connected · {latency_ms:.0f} ms heartbeat · {len(bot.guilds)} servers"
+        f"[OK] Connected · {latency_ms:.0f} ms heartbeat · {len(bot.guilds)} servers"
         if gateway_ok and latency_ms is not None and latency_ms < 1000
-        else f"⚠️ Connected · {latency_ms:.0f} ms heartbeat · {len(bot.guilds)} servers"
+        else f"[WARN] Connected · {latency_ms:.0f} ms heartbeat · {len(bot.guilds)} servers"
         if gateway_ok and latency_ms is not None
-        else "❌ Not connected or not ready"
+        else "[ERROR] Not connected or not ready"
     )
 
     if missing_extensions:
-        extension_summary = f"⚠️ {len(bot.extensions)}/{len(bot.EXTENSIONS)} loaded\nMissing: " + ", ".join(missing_extensions[:5])
+        extension_summary = f"[WARN] {len(bot.extensions)}/{len(bot.EXTENSIONS)} loaded\nMissing: " + ", ".join(missing_extensions[:5])
         extensions_ok = False
     else:
-        extension_summary = f"✅ {len(bot.extensions)}/{len(bot.EXTENSIONS)} configured extensions loaded"
+        extension_summary = f"[OK] {len(bot.extensions)}/{len(bot.EXTENSIONS)} configured extensions loaded"
         extensions_ok = True
 
     activity = bot.activity_server
     if not activity.client_id or not activity.client_secret:
-        activity_summary = "ℹ️ Disabled; Discord OAuth credentials are not configured"
+        activity_summary = "[INFO] Disabled; Discord OAuth credentials are not configured"
         activity_ok = True
     elif activity.runner is not None and activity.site is not None:
-        activity_summary = "✅ Listening"
+        activity_summary = "[OK] Listening"
         activity_ok = True
     else:
-        activity_summary = "❌ Configured but not running"
+        activity_summary = "[ERROR] Configured but not running"
         activity_ok = False
 
     reporter = bot.error_reporter
     if not reporter.support_guild_id:
-        reporter_summary = "ℹ️ Disabled; no Observer Support guild configured"
+        reporter_summary = "[INFO] Disabled; no Observer Support guild configured"
         reporter_ok = True
     elif reporter.task is not None and not reporter.task.done():
-        reporter_summary = f"✅ Running · {reporter.queue.qsize()} queued report(s)"
+        reporter_summary = f"[OK] Running · {reporter.queue.qsize()} queued report(s)"
         reporter_ok = True
     else:
-        reporter_summary = "❌ Configured but not running"
+        reporter_summary = "[ERROR] Configured but not running"
         reporter_ok = False
 
     checks = [
@@ -334,7 +344,7 @@ async def _make_status_embed() -> discord.Embed:
     has_issues = any(not ok for _, _, ok in checks)
     embed = discord.Embed(
         title="Observer status",
-        description="⚠️ Issues found" if has_issues else "✅ Checks look good",
+        description="[WARN] Issues found" if has_issues else "[OK] Checks look good",
         color=0xE67E22 if has_issues else 0x2ECC71,
     )
     for name, value, _ in checks:

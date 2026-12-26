@@ -1,10 +1,10 @@
 
-from error_handling import ObserverCog
 import socket
 
 from discord.ext import commands
 
 from cogs.setup_ui import DB_PATH, SetupConfigStore
+from error_handling import ObserverCog
 
 MODULE_KEY = "utilities"
 

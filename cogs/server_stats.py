@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from error_handling import ErrorHandledView, ObserverCog
-
 import asyncio
 import time
 
@@ -9,6 +7,7 @@ import discord
 from discord.ext import commands, tasks
 
 from cogs.setup_ui import DB_PATH, SetupConfigStore
+from error_handling import ErrorHandledView, ObserverCog
 
 MODULE_KEY = "server_stats"
 

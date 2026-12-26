@@ -6,7 +6,6 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import aiohttp
-import discord
 import pytest
 
 from cogs.steam_free import (
@@ -128,7 +127,7 @@ def test_steam_extension_and_setup_settings_are_available():
     module = get_module("steam_free")
     assert {s.key for s in module.settings} == {"enabled", "channel", "country"}
     assert next(s for s in module.settings if s.key == "country").default == "si"
-    tree = ast.parse((Path(__file__).resolve().parents[1] / "bot.py").read_text())
+    tree = ast.parse((Path(__file__).resolve().parents[1] / "bot.py").read_text(encoding="utf-8"))
     bot_class = next(
         n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "MyBot"
     )

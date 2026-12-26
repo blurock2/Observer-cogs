@@ -1,3 +1,5 @@
+import asyncio
+from collections import defaultdict, deque
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
@@ -6,16 +8,34 @@ import pytest
 from cogs.anti_scam import AntiScam as SecurityCog
 
 
-@pytest.mark.asyncio
-async def test_alert_cooldown_does_not_skip_deleting_followup_scams():
+def bare_cog():
+    # on_message relies on the state populated by AntiScam.__init__. Keep the
+    # focused enforcement tests lightweight while modeling that initialized state.
     cog = object.__new__(SecurityCog)
+    cog.bot = SimpleNamespace(user=None)
+    cog.recent_user_activity = defaultdict(lambda: deque(maxlen=50))
+    cog.activity_load_locks = defaultdict(asyncio.Lock)
+    cog.activity_history_loaded = set()
+    cog.activity_store = SimpleNamespace(RETENTION_SECONDS=86400, load=lambda *_: [], record=MagicMock())
+    cog.recent_image_messages = defaultdict(lambda: deque(maxlen=20))
+    cog.recent_image_fingerprints = defaultdict(lambda: deque(maxlen=20))
     cog.scam_alerts = {}
+    cog.scam_enforcements = {}
+    cog.scam_quarantine = {}
+    cog.scam_user_locks = defaultdict(asyncio.Lock)
     cog._enabled = lambda _: True
     cog._has_scam_bypass_role = lambda _: False
     cog._int_setting = lambda *_: 60
     cog._bool_setting = lambda *_: True
+    cog.store = SimpleNamespace(get=lambda *_: None)
     cog.cases = SimpleNamespace(create_case=MagicMock())
     cog._alert = AsyncMock()
+    return cog
+
+
+@pytest.mark.asyncio
+async def test_alert_cooldown_does_not_skip_deleting_followup_scams():
+    cog = bare_cog()
     messages = [
         SimpleNamespace(
             guild=SimpleNamespace(id=1),
@@ -40,7 +60,7 @@ async def test_alert_cooldown_does_not_skip_deleting_followup_scams():
 @pytest.mark.asyncio
 @pytest.mark.parametrize("seconds", [-1, 0, 86401])
 async def test_invalid_lock_does_not_change_channel_or_existing_timer(seconds):
-    cog = object.__new__(SecurityCog)
+    cog = bare_cog()
     existing_timer = MagicMock()
     cog.channel_previous = {(1, 2): True}
     cog.lock_tasks = {(1, 2): existing_timer}
@@ -73,14 +93,7 @@ async def test_invalid_lock_does_not_change_channel_or_existing_timer(seconds):
     "Login https://example.com/oauth/authorize",
 ])
 async def test_weak_signals_alert_without_automatic_deletion(content):
-    cog = object.__new__(SecurityCog)
-    cog.scam_alerts = {}
-    cog._enabled = lambda _: True
-    cog._has_scam_bypass_role = lambda _: False
-    cog._int_setting = lambda *_: 60
-    cog._bool_setting = lambda *_: True
-    cog.cases = SimpleNamespace(create_case=MagicMock())
-    cog._alert = AsyncMock()
+    cog = bare_cog()
     message = SimpleNamespace(
         guild=SimpleNamespace(id=1),
         author=SimpleNamespace(id=2, bot=False, mention="@user"),

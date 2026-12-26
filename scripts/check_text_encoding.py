@@ -14,7 +14,8 @@ TEXT_SUFFIXES = {
     ".json", ".toml", ".sh",
 }
 EXCLUDED_PARTS = {
-    ".git", ".venv", "venv", "node_modules", "dist", "__pycache__",
+    ".git", ".venv", ".venv-training", "venv", "node_modules", "dist",
+    "tmp", "logs", "__pycache__",
 }
 
 # Construct markers from code points so this guard doesn't contain the damaged

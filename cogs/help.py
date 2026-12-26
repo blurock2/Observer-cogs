@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from error_handling import ErrorHandledView, ObserverCog
-
 from collections import defaultdict
 
 import discord
@@ -9,6 +7,7 @@ from discord import app_commands
 from discord.ext import commands
 
 from cogs.setup_ui import DB_PATH, SetupConfigStore
+from error_handling import ErrorHandledView, ObserverCog
 
 MODULE_KEY = "help"
 HELP_COLOR = discord.Color(0x96EDF1)
@@ -209,12 +208,16 @@ class HelpCog(ObserverCog):
         return sorted(set(names), key=str.lower)
 
     def _slash_command_names(self) -> list[str]:
-        names = []
-
-        for command in self.bot.tree.get_commands():
-            if isinstance(command, app_commands.Command):
-                names.append(f"/{command.name}")
-
+        names = [
+            f"/{command.qualified_name}"
+            for command in self.bot.tree.walk_commands()
+            if isinstance(command, app_commands.Command)
+        ]
+        names.extend(
+            f"/{command.name}"
+            for command in self.bot.tree.get_commands()
+            if isinstance(command, app_commands.ContextMenu)
+        )
         return sorted(set(names), key=str.lower)
 
     def _commands_by_cog(self) -> dict[str, list[str]]:
@@ -231,17 +234,26 @@ class HelpCog(ObserverCog):
             )
             grouped[cog_name].append(f"{self.prefix}{command.name}")
 
-        for command in self.bot.tree.get_commands():
-            if not isinstance(command, app_commands.Command):
-                continue
-
-            cog = command.binding
+        slash_commands = [
+            command
+            for command in self.bot.tree.walk_commands()
+            if isinstance(command, app_commands.Command)
+        ]
+        slash_commands.extend(
+            command
+            for command in self.bot.tree.get_commands()
+            if isinstance(command, app_commands.ContextMenu)
+        )
+        for command in slash_commands:
+            cog = getattr(command, "binding", None)
             cog_name = (
                 cog.qualified_name
                 if isinstance(cog, commands.Cog)
                 else "Other"
             )
-            grouped[cog_name].append(f"/{command.name}")
+            grouped[cog_name].append(
+                f"/{getattr(command, 'qualified_name', command.name)}"
+            )
 
         for commands_list in grouped.values():
             commands_list.sort(key=str.lower)
@@ -274,6 +286,14 @@ class HelpCog(ObserverCog):
                 "⚙️ Bot Help • Slash Commands",
                 self._format_commands(self._slash_command_names()),
             ),
+            (
+                "Right-click actions",
+                self._format_commands([
+                    command.name
+                    for command in self.bot.tree.get_commands()
+                    if isinstance(command, app_commands.ContextMenu)
+                ]),
+            ),
         ]
 
         grouped = self._commands_by_cog()
@@ -293,14 +313,45 @@ class HelpCog(ObserverCog):
         key = normalize(category)
         if key.startswith("prefix"):
             return 1
-        if key.startswith("slash") or key.startswith("applicationcommand"):
+        if key.startswith(("slash", "applicationcommand")):
             return 2
-        for index, cog_name in enumerate(self._commands_by_cog(), start=3):
+        for index, cog_name in enumerate(self._commands_by_cog(), start=4):
             if normalize(cog_name) == key:
                 return index if index < len(pages) else None
         return None
 
     # ============================================================ Command detail
+
+    def _help_embed(self, query: str) -> discord.Embed:
+        """Build details for a slash path, context menu, or prefix command."""
+        name = query.strip().lstrip("/!")
+        parts = name.split()
+        command = self.bot.tree.get_command(parts[0]) if parts else None
+        for part in parts[1:]:
+            command = command.get_command(part) if isinstance(command, app_commands.Group) else None
+        if isinstance(command, app_commands.Command):
+            embed = discord.Embed(
+                title=f"/{command.qualified_name}",
+                description=command.description or "No description is available.",
+                color=HELP_COLOR,
+            )
+            if command.parameters:
+                embed.description += "\nOptions: " + ", ".join(parameter.name for parameter in command.parameters)
+            for parameter in command.parameters:
+                detail = parameter.description or ("Required option." if parameter.required else "Optional option.")
+                embed.add_field(name=parameter.name, value=detail, inline=False)
+            if command.qualified_name == "reminders":
+                embed.description += "\nReminder buttons let you Snooze for 10 minutes or 1 hour, mark it Seen, or Stop it."
+            return embed
+
+        if len(parts) == 1:
+            context = next((item for item in self.bot.tree.get_commands() if isinstance(item, app_commands.ContextMenu) and item.name.casefold() == parts[0].casefold()), None)
+            if context:
+                return discord.Embed(title=context.name, description="Right-click a message and choose this action.", color=HELP_COLOR)
+            prefix_command = self.bot.get_command(parts[0])
+            if prefix_command is not None:
+                return self._command_help_embed(prefix_command)
+        return discord.Embed(title="Command not found", description=f"I could not find `{name}`.", color=discord.Color.red())
 
     def _command_help_embed(
         self,
@@ -480,6 +531,19 @@ class HelpCog(ObserverCog):
 
         await ctx.send(embed=view._build_embed(), view=view)
 
+    async def help_autocomplete(
+        self,
+        interaction: discord.Interaction,
+        current: str,
+    ) -> list[app_commands.Choice[str]]:
+        query = current.casefold().lstrip("/!")
+        names = self._slash_command_names() + self._prefix_command_names()
+        return [
+            app_commands.Choice(name=name[:100], value=name)
+            for name in names
+            if not query or query in name.casefold()
+        ][:25]
+
     # ============================================================ Slash help
 
     @app_commands.command(
@@ -490,6 +554,7 @@ class HelpCog(ObserverCog):
     @app_commands.describe(
         command="Optional prefix command to get details about.",
     )
+    @app_commands.autocomplete(command=help_autocomplete)
     async def help_slash(
         self,
         interaction: discord.Interaction,

@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from error_handling import ObserverCog
-
 import asyncio
 import hashlib
 import ipaddress
@@ -13,16 +11,18 @@ import tempfile
 import time
 from collections import OrderedDict, defaultdict, deque
 from datetime import timedelta
+from io import BytesIO
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.request import HTTPRedirectHandler, Request, build_opener
 from urllib.parse import unquote, urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 import discord
 from discord import app_commands
 from discord.ext import commands
 from PIL import Image, ImageOps
-from io import BytesIO
+
+from error_handling import ObserverCog
 
 try:
     import pytesseract
@@ -47,9 +47,9 @@ except ImportError:  # QR scanning is optional on systems without OpenCV.
     cv2 = None
     np = None
 
-from cogs.setup_ui import DB_PATH, SetupConfigStore, owner_or_has_guild_permissions
 from cogs.config import is_bot_owner
 from cogs.report_msg import AcceptedReportStore
+from cogs.setup_ui import DB_PATH, SetupConfigStore, owner_or_has_guild_permissions
 from database import AntiScamActivityStore, ModerationActionStore, ModerationCaseStore
 from error_handling import log_error
 from moderation_notifications import dm_moderation_action
@@ -112,7 +112,7 @@ SCAM_UNCERTAIN_TIMEOUT_MINUTES = 1440
 
 
 class NotScamImageView(discord.ui.View):
-    def __init__(self, cog: "AntiScam", hashes: list[dict[str, str]]):
+    def __init__(self, cog: AntiScam, hashes: list[dict[str, str]]):
         super().__init__(timeout=30 * 24 * 60 * 60)
         self.cog = cog
         self.hashes = hashes
@@ -1618,17 +1618,20 @@ class AntiScam(ObserverCog):
     @commands.Cog.listener()
     async def on_message(self, message: discord.Message) -> None:
         await self._handle_honeypot(message)
+        bot_user = getattr(getattr(self, "bot", None), "user", None)
         if message.guild is None or (
-            self.bot.user is not None and message.author.id == self.bot.user.id
+            bot_user is not None and message.author.id == bot_user.id
         ):
             return
         if not self._enabled(message.guild.id):
             return
         if self._has_scam_bypass_role(message):
             return
-        if isinstance(message.author, discord.Member):
-            if await self._check_cross_server_scam_history(message):
-                return
+        if (
+            isinstance(message.author, discord.Member)
+            and await self._check_cross_server_scam_history(message)
+        ):
+            return
         key = (message.guild.id, message.author.id)
         received_at = time.monotonic()
         activity = self.recent_user_activity[key]

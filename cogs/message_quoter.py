@@ -1,8 +1,6 @@
 # cogs/message_quoter.py
 from __future__ import annotations
 
-from error_handling import ObserverCog
-
 import json
 import re
 import sqlite3
@@ -13,6 +11,7 @@ import discord
 from discord.ext import commands
 
 from database import connect_sqlite
+from error_handling import ObserverCog
 
 NO_MENTIONS = discord.AllowedMentions.none()
 

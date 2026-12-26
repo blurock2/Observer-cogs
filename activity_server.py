@@ -4,28 +4,27 @@ from __future__ import annotations
 import asyncio
 import hashlib
 from html import unescape
-from io import BytesIO
 import json
 import logging
 import os
 import re
 import secrets
 from datetime import datetime, timedelta, timezone
+from io import BytesIO
 from pathlib import Path
 from time import monotonic
 from urllib.parse import urlencode, urljoin, urlparse
 
-from PIL import Image
-
 import aiohttp
 import discord
 from aiohttp import web
+from PIL import Image
 
 from cogs.config import BOT_OWNER_ID
 from cogs.setup_ui import (
     DB_PATH,
-    MODULES,
     MAX_TICKET_REASON_OPTIONS,
+    MODULES,
     TICKET_PANEL_DEFAULTS,
     get_module_settings,
     get_setting_value,
@@ -1119,7 +1118,6 @@ class ActivityServer:
                     # counted with closed reports there. Discord keeps its own
                     # claim/unclaim controls for the assigned moderator.
                     accepted = "accepted by staff" in fields
-                    closed = accepted
                     report_status = "closed" if accepted else "claimed" if claimed_fields else "open"
                     claimed_member = guild.get_member(int(claimed_id)) if claimed_id else None
                     accepted_raw = fields.get("accepted by staff", "")

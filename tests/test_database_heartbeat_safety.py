@@ -4,6 +4,7 @@ import sqlite3
 import threading
 import tempfile
 import unittest
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
@@ -135,7 +136,7 @@ class DatabaseBackupTests(unittest.TestCase):
                     conn.close()
                 backup = leveling._backup_database()
                 self.assertIsNotNone(backup)
-                with sqlite3.connect(backup) as db:
+                with closing(sqlite3.connect(backup)) as db:
                     self.assertEqual(
                         db.execute("SELECT xp FROM users WHERE guild_id=1 AND user_id=2")
                           .fetchone()[0],
@@ -165,7 +166,7 @@ class LevelingReadLockTests(unittest.TestCase):
                     writer.rollback()
                     writer.close()
 
-                with sqlite3.connect(path) as conn:
+                with closing(sqlite3.connect(path)) as conn:
                     # Reading a missing row must not create it.
                     self.assertEqual(
                         conn.execute("SELECT COUNT(*) FROM guild_config").fetchone()[0], 0

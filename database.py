@@ -21,12 +21,26 @@ BACKUP_PATTERNS = (
 )
 
 
+class ClosingSQLiteConnection(sqlite3.Connection):
+    """Commit or roll back, then release the file handle at context exit."""
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        try:
+            return super().__exit__(exc_type, exc_value, traceback)
+        finally:
+            self.close()
+
+
 def connect_sqlite(
     database_path: str | Path,
     timeout: float = 10,
 ) -> sqlite3.Connection:
-    """Open a project SQLite connection with contention-safe defaults."""
-    connection = sqlite3.connect(database_path, timeout=timeout)
+    """Open a SQLite connection that closes when used as a context manager."""
+    connection = sqlite3.connect(
+        database_path,
+        timeout=timeout,
+        factory=ClosingSQLiteConnection,
+    )
     connection.row_factory = sqlite3.Row
     connection.execute("PRAGMA busy_timeout = 10000")
     connection.execute("PRAGMA journal_mode = WAL")

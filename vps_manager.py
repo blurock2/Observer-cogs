@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import re
 import sqlite3
 import subprocess
 import sys
@@ -37,6 +36,7 @@ def status() -> dict[str, Any]:
         ["/usr/bin/systemctl", "is-active", SERVICE],
         capture_output=True,
         text=True,
+        check=False,
     ).stdout.strip() == "active"
     live_data: dict[str, Any] = {}
     if GUILDS.is_file():
@@ -64,6 +64,7 @@ def logs(lines: int) -> list[str]:
         capture_output=True,
         text=True,
         timeout=15,
+        check=False,
     )
     if result.returncode != 0:
         raise RuntimeError(result.stderr.strip() or "Could not read the Observer journal.")

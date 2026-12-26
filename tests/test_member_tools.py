@@ -229,7 +229,8 @@ async def test_afk_mentions_are_bounded_grouped_and_permission_filtered(features
     now = time.time()
     assert afk._record_mention(message,row,now)
     message.id=101
-    assert not afk._record_mention(message,row,now+1)
+    assert afk._record_mention(message,row,now+1)
+    assert not afk._record_mention(message,row,now+1)  # same message is stored once
     assert len(afk._mentions(9,1))==2
     for i in range(40):
         message.id=200+i
@@ -239,6 +240,87 @@ async def test_afk_mentions_are_bounded_grouped_and_permission_filtered(features
     with connect_sqlite(afk.db_path) as db:
         db.execute('UPDATE afk_mentions SET channel_id=20')
     assert 'No recent mentions' in afk._summary(guild,target).description
+
+
+@pytest.mark.asyncio
+async def test_afk_replies_to_each_message_that_mentions_away_member(features):
+    _,_,afk,_ = features
+    target = NS(id=1,display_name='Away User')
+    member = NS(id=2,bot=False,mention='<@2>')
+    channel = NS(id=10,send=AsyncMock())
+    guild = NS(id=9,get_member=lambda user_id: target if user_id==1 else member)
+    started_at = time.time()-3660
+    with connect_sqlite(afk.db_path) as db:
+        db.execute("INSERT INTO afk_users (guild_id,user_id,reason,started_at) VALUES (9,1,'Studying',?)",(started_at,))
+    for message_id in (101,102):
+        message = NS(guild=guild,author=member,channel=channel,id=message_id,jump_url=f'https://discord.com/channels/9/10/{message_id}',webhook_id=None,content='Hey <@1>',mentions=[target])
+        await afk.on_message(message)
+    assert channel.send.await_count==2
+    assert 'currently AFK' in channel.send.await_args_list[0].args[0]
+    assert 'Studying' in channel.send.await_args_list[0].args[0]
+    assert '1 hour and 1 minute' in channel.send.await_args_list[0].args[0]
+
+
+@pytest.mark.asyncio
+async def test_afk_expires_after_24_hours_and_only_restores_unchanged_bot_nick(features):
+    _,_,afk,_ = features
+    now = time.time()
+    unchanged = Mock(spec=discord.Member)
+    unchanged.id=1
+    unchanged.nick='[AFK] Original'
+    unchanged.edit=AsyncMock()
+    manually_changed = Mock(spec=discord.Member)
+    manually_changed.id=2
+    manually_changed.nick='Staff changed this'
+    manually_changed.edit=AsyncMock()
+    guild = NS(get_member=lambda user_id: {1:unchanged,2:manually_changed}[user_id])
+    afk.bot.get_guild = Mock(return_value=guild)
+    users = {user_id:NS(send=AsyncMock()) for user_id in (1,2)}
+    afk.bot.get_user = Mock(side_effect=users.get)
+    afk.bot.fetch_user = AsyncMock()
+    with connect_sqlite(afk.db_path) as db:
+        for user_id,original,applied in ((1,'Original','[AFK] Original'),(2,'Old name','[AFK] Old name')):
+            db.execute('INSERT INTO afk_users (guild_id,user_id,reason,started_at,original_nick,applied_nick) VALUES (9,?,?,?,?,?)',(user_id,'Away',now-86401,original,applied))
+    assert await afk._expire_stale(now)==2
+    with connect_sqlite(afk.db_path) as db:
+        assert db.execute('SELECT COUNT(*) FROM afk_users').fetchone()[0]==0
+    unchanged.edit.assert_awaited_once_with(nick='Original',reason='AFK status expired after 24 hours')
+    manually_changed.edit.assert_not_awaited()
+    for user in users.values():
+        user.send.assert_awaited_once()
+        assert 'removed after 24 hours' in user.send.await_args.args[0]
+        assert 'run `/afk` again' in user.send.await_args.args[0].lower()
+    afk.bot.fetch_user.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_afk_return_dms_mention_summary_once(features):
+    _,_,afk,_ = features
+    member = Mock(spec=discord.Member)
+    member.id=1
+    member.nick=None
+    member.bot=False
+    member.mention='<@1>'
+    member.display_name='Away User'
+    member.edit=AsyncMock()
+    member.send=AsyncMock()
+    channel = NS(id=10,send=AsyncMock(),permissions_for=lambda _: NS(view_channel=True))
+    guild = NS(id=9,get_member=lambda _:member,get_channel_or_thread=lambda _:channel)
+    member.guild=guild
+    with connect_sqlite(afk.db_path) as db:
+        db.execute("INSERT INTO afk_users (guild_id,user_id,reason,started_at) VALUES (9,1,'Studying',?)",(time.time()-3600,))
+        db.execute("INSERT INTO afk_mentions (guild_id,afk_user_id,message_id,channel_id,author_id,jump_url,mentioned_at) VALUES (9,1,55,10,2,'https://discord.com/channels/9/10/55',?)",(time.time()-120,))
+    message = NS(guild=guild,author=member,channel=channel,id=56,jump_url='https://discord.com/channels/9/10/56',webhook_id=None,content='I am back',mentions=[])
+    await afk.on_message(message)
+    channel.send.assert_awaited_once()
+    member.send.assert_awaited_once()
+    summary = member.send.await_args.kwargs['embed']
+    assert '[Jump](https://discord.com/channels/9/10/55)' in summary.description
+    with connect_sqlite(afk.db_path) as db:
+        assert db.execute('SELECT COUNT(*) FROM afk_users WHERE guild_id=9 AND user_id=1').fetchone()[0]==0
+        assert db.execute('SELECT COUNT(*) FROM afk_mentions WHERE guild_id=9 AND afk_user_id=1').fetchone()[0]==0
+    await afk.on_message(message)
+    member.send.assert_awaited_once()
 
 
 @pytest.mark.asyncio
@@ -270,6 +352,8 @@ def test_all_four_migrations_preserve_legacy_data_and_can_run_twice(tmp_path,mon
         db.execute("INSERT INTO todos VALUES(1,1,'legacy task',1,NULL,0,NULL)")
         db.execute('CREATE TABLE afk_users(guild_id INTEGER,user_id INTEGER,reason TEXT,started_at REAL,original_nick TEXT,PRIMARY KEY(guild_id,user_id))')
         db.execute("INSERT INTO afk_users VALUES(9,1,'legacy AFK',1,NULL)")
+        db.execute('CREATE TABLE afk_mentions (guild_id INTEGER NOT NULL,user_id INTEGER NOT NULL,author_id INTEGER NOT NULL,channel_id INTEGER NOT NULL,message_id INTEGER NOT NULL,message_url TEXT NOT NULL,mentioned_at REAL NOT NULL,PRIMARY KEY(guild_id,user_id,message_id))')
+        db.execute("INSERT INTO afk_mentions VALUES(9,1,2,10,101,'https://discord.com/channels/9/10/101',2)")
         db.execute('CREATE TABLE reminders(id INTEGER PRIMARY KEY,user_id INTEGER,content TEXT,next_send_at REAL,acknowledged INTEGER,created_at REAL)')
         db.execute("INSERT INTO reminders VALUES(1,1,'legacy reminder',100,0,1)")
     bot=NS()
@@ -280,6 +364,8 @@ def test_all_four_migrations_preserve_legacy_data_and_can_run_twice(tmp_path,mon
         row=reminder._get_reminder(1)
         assert row['content']=='legacy reminder' and row['revision']==0 and row['cycle_at']==100
         assert row['public_fallback']==1
+        mentions= _afk._mentions(9,1)
+        assert len(mentions)==1 and mentions[0]['jump_url']=='https://discord.com/channels/9/10/101'
         with connect_sqlite(path) as db:
             assert db.execute('SELECT reason FROM afk_users').fetchone()[0]=='legacy AFK'
 

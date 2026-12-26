@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from error_handling import ErrorHandledModal, ErrorHandledView, ObserverCog
-
 import asyncio
 import sqlite3
 
@@ -10,6 +8,7 @@ from discord.ext import commands
 
 from cogs.setup_ui import DB_PATH, SetupConfigStore
 from database import connect_sqlite
+from error_handling import ErrorHandledModal, ErrorHandledView, ObserverCog
 
 MODULE_KEY = "temporary_voice"
 

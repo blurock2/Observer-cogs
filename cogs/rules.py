@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from error_handling import ErrorHandledModal, ObserverCog
-
 import sqlite3
 from dataclasses import dataclass
 
@@ -15,6 +13,7 @@ from cogs.setup_ui import (
     owner_or_has_permissions,
 )
 from database import sqlite_transaction
+from error_handling import ErrorHandledModal, ObserverCog
 
 MODULE_KEY = "rules"
 EMBED_COLOR = 0x96EDF1
@@ -643,3 +642,6 @@ class RulesCommand(ObserverCog):
 
 async def setup(bot: commands.Bot) -> None:
     await bot.add_cog(RulesCommand(bot))
+    from cogs.setup_actions import remove_setup_commands
+
+    remove_setup_commands(bot, "rules")

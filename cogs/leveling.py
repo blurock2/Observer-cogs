@@ -1,12 +1,10 @@
 from __future__ import annotations
 
-from error_handling import ObserverCog
-
 import asyncio
 import logging
 import random
-import shutil
 import sqlite3
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from math import isqrt
 from pathlib import Path
@@ -27,6 +25,7 @@ from cogs.setup_ui import (
     owner_or_has_permissions,
 )
 from database import connect_sqlite
+from error_handling import ObserverCog
 
 # ============================================================ Configuration
 
@@ -150,7 +149,16 @@ def _backup_database() -> Path | None:
         f"{database.suffix}"
     )
 
-    shutil.copy2(database, backup_path)
+    try:
+        source = _get_conn()
+        try:
+            with closing(sqlite3.connect(backup_path)) as destination:
+                source.backup(destination)
+        finally:
+            source.close()
+    except Exception:
+        backup_path.unlink(missing_ok=True)
+        raise
 
     return backup_path
 
@@ -2215,5 +2223,8 @@ class Leveling(ObserverCog):
 
 async def setup(bot: commands.Bot) -> None:
     await bot.add_cog(Leveling(bot))
+    from cogs.setup_actions import remove_setup_commands
+
+    remove_setup_commands(bot, "leveling")
 
 

@@ -1,8 +1,5 @@
 from __future__ import annotations
 
-from error_handling import ObserverCog
-from moderation_notifications import dm_moderation_action
-
 from datetime import timedelta
 
 import discord
@@ -10,6 +7,8 @@ from discord.ext import commands
 
 from cogs.setup_ui import DB_PATH, SetupConfigStore
 from database import ModerationActionStore, ModerationCaseStore
+from error_handling import ObserverCog
+from moderation_notifications import dm_moderation_action
 
 MODULE_KEY = "mentions"
 NO_MENTIONS = discord.AllowedMentions.none()
@@ -118,7 +117,7 @@ class Mentions(ObserverCog):
         # a reply pings its author. That notification is not a direct ping by
         # the sender, so exempt it unless the sender also wrote an explicit
         # user mention in the reply content.
-        reference = message.reference
+        reference = getattr(message, "reference", None)
         referenced_message = (
             reference.resolved
             if reference is not None
@@ -131,8 +130,10 @@ class Mentions(ObserverCog):
             if not self._has_role(mentioned_member, blocked_role_id):
                 continue
 
+            mentioned_id = getattr(mentioned_member, "id", None)
             if (
-                mentioned_member.id == replied_user_id
+                mentioned_id is not None
+                and mentioned_id == replied_user_id
                 and f"<@{mentioned_member.id}>" not in message.content
                 and f"<@!{mentioned_member.id}>" not in message.content
             ):

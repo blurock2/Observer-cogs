@@ -1,11 +1,9 @@
   # ============================================================ No comments a bit lazy atm ill do it later
 from __future__ import annotations
 
-from error_handling import ErrorHandledModal, ErrorHandledView, ObserverCog
-
-import time
 import logging
 import re
+import time
 from contextlib import contextmanager
 from datetime import datetime, timezone
 
@@ -16,6 +14,7 @@ from discord.ext import commands
 from cogs.mod_stats import ModerationStatsStore
 from cogs.setup_ui import DB_PATH, SetupConfigStore
 from database import connect_sqlite
+from error_handling import ErrorHandledModal, ErrorHandledView, ObserverCog
 
 MODULE_KEY = "report_msg"
 MODERATION_MODULE_KEY = "moderation"

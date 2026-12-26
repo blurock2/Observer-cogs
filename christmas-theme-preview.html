@@ -1,0 +1,54 @@
+﻿<!doctype html>
+<html lang="en" data-observer-theme="christmas">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orthodox Christmas Theme — Card Decorations Preview</title>
+<link rel="stylesheet" href="./activity/src/style.css">
+<style>
+body{min-width:0}
+.preview-page{min-height:100vh;padding:58px 28px 72px}
+.preview-inner{max-width:1160px;margin:0 auto}
+.preview-title-row{display:flex;align-items:center;justify-content:space-between;gap:34px;margin-bottom:30px}
+.preview-title-row h1{font-size:clamp(34px,5vw,54px);line-height:1.05;margin:12px 0}
+.preview-title-row p{max-width:360px;color:#b5c3b6;line-height:1.7;font-size:14px}
+.preview-badge{display:inline-flex;padding:8px 13px;border:1px solid #9b7937;border-radius:99px;background:#1b2116;color:#ead28a;font:10px ui-monospace,monospace;letter-spacing:.7px}
+.preview-page .feature-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.preview-page .feature-card{min-height:260px;padding:21px;border-radius:13px}
+.preview-page .feature-card h3{font-size:18px}
+.preview-page .feature-card p{font-size:13px;line-height:1.7}
+.preview-page .feature-icon{margin-top:10px}
+.preview-page .feature-index{margin-top:24px}
+.preview-note{display:flex;align-items:center;gap:12px;margin-top:25px;padding:16px 18px;border:1px solid #355342;border-radius:10px;background:#111a14;color:#c6d1c5;font-size:12px}
+.preview-note strong{color:#e7cd7c}
+@media(max-width:760px){.preview-page{padding:38px 18px}.preview-title-row{display:block}.preview-title-row p{margin-top:18px}.preview-page .feature-grid{grid-template-columns:1fr}.preview-page .feature-card{min-height:220px}}
+html[data-observer-theme="christmas"] .site-shell.preview-page .feature-card::before{background-image:url("./activity/public/christmas-garland-01.svg?v=2")}
+html[data-observer-theme="christmas"] .site-shell.preview-page .feature-card:nth-child(3n + 2)::before{background-image:url("./activity/public/christmas-garland-02.svg?v=2")}
+html[data-observer-theme="christmas"] .site-shell.preview-page .feature-card:nth-child(3n)::before{background-image:url("./activity/public/christmas-garland-03.svg?v=2")}</style>
+</head>
+<body>
+<main class="site-shell preview-page">
+<div class="preview-inner">
+<header class="preview-title-row">
+<div>
+<div class="eyebrow">SEASONAL THEME · JANUARY 7 UNLOCK</div>
+<h1>Orthodox Christmas</h1>
+<span class="preview-badge">Evergreen · Cranberry · Gold</span>
+</div>
+<p>Festive details now sit above the card borders. Hover or focus a card to see its garland and ornament borders glow together.</p>
+<div class="christmas-nativity" style="position:static;filter:drop-shadow(0 8px 20px #0009)"><img src="./activity/public/christmas-nativity.svg" alt=""></div>
+</header>
+<section class="feature-grid" aria-label="Preview cards">
+<article class="feature-card feature-featured"><div class="feature-icon">✧</div><span class="feature-index">01 / PROTECT</span><h3>See trouble sooner.</h3><p>Scam detection, raid safeguards, and audit logs help your moderators spot issues before they spread.</p></article>
+<article class="feature-card"><div class="feature-icon">✦</div><span class="feature-index">02 / MODERATE</span><h3>Keep actions clear.</h3><p>Manage reports and moderation cases with a record your staff can follow.</p></article>
+<article class="feature-card"><div class="feature-icon">✧</div><span class="feature-index">03 / COMMUNITY</span><h3>Make room to grow.</h3><p>Useful tools for tickets, roles, leveling, reminders, and more.</p></article>
+</section>
+<div class="preview-note"><strong>Decoration detail</strong><span>The holly garland, warm bulbs, and hanging ornament float above each card’s border and glow with the card on hover.</span></div>
+</div>
+</main>
+</body>
+</html>
+
+
+
+

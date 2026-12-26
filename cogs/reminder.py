@@ -1,10 +1,9 @@
 from __future__ import annotations
 
-from error_handling import ErrorHandledView, ObserverCog
-
 import asyncio
 import logging
 import re
+import sqlite3
 import time
 from datetime import datetime, timedelta, timezone
 
@@ -14,7 +13,7 @@ from discord.ext import commands
 
 from cogs.setup_ui import DB_PATH, SetupConfigStore
 from database import connect_sqlite
-
+from error_handling import ErrorHandledView, ObserverCog
 
 TIME_PATTERN = re.compile(
 	r"^(?:in\s+)?(?P<amount>[0-9]+(?:\.[0-9]+)?)\s*"
@@ -64,42 +63,31 @@ def parse_delay(value: str) -> float | None:
 
 
 class ReminderSeenView(ErrorHandledView):
-	def __init__(self, cog: Reminder, reminder_id: int):
+	def __init__(self, cog: Reminder, reminder_id: int, legacy: bool = False):
 		super().__init__(timeout=None)
 		self.cog = cog
 		self.reminder_id = reminder_id
-
-		button = discord.ui.Button(
-			label="Seen",
-			style=discord.ButtonStyle.success,
-			custom_id=f"reminder:seen:{reminder_id}",
-		)
-		button.callback = self._confirm
-		self.add_item(button)
+		row = cog._get_reminder(reminder_id)
+		self.revision = int(row["revision"]) if row else 0
+		for action, label, style in (("seen", "Seen", discord.ButtonStyle.success), ("snooze10", "Snooze 10m", discord.ButtonStyle.secondary), ("snooze60", "Snooze 1h", discord.ButtonStyle.secondary), ("stop", "Stop", discord.ButtonStyle.danger)):
+			custom_id = f"reminder:seen:{reminder_id}" if legacy and action == "seen" else f"reminder:{action}:{reminder_id}:{self.revision}"
+			button = discord.ui.Button(label=label, style=style, custom_id=custom_id)
+			button.callback = lambda interaction, action=action: self._action(interaction, action)
+			self.add_item(button)
 
 	async def _confirm(self, interaction: discord.Interaction) -> None:
-		reminder = self.cog._get_reminder(self.reminder_id)
-		if reminder is None:
-			await interaction.response.send_message(
-				"This reminder is no longer active.",
-				ephemeral=True,
-			)
+		await self._action(interaction, "seen")
+
+	async def _action(self, interaction: discord.Interaction, action: str) -> None:
+		result = self.cog._change_reminder(self.reminder_id, interaction.user.id, self.revision, action)
+		if result is None:
+			await interaction.response.send_message("This reminder control is outdated or belongs to someone else.", ephemeral=True)
 			return
-
-		if reminder["user_id"] != interaction.user.id:
-			await interaction.response.send_message(
-				"Only the reminder owner can confirm it.",
-				ephemeral=True,
-			)
+		if action in {"seen", "stop"} and result == 0:
+			self.stop()
+			await interaction.response.edit_message(view=None)
 			return
-
-		self.cog._acknowledge_reminder(self.reminder_id)
-		for child in self.children:
-			if isinstance(child, discord.ui.Button):
-				child.disabled = True
-				child.label = "Seen"
-
-		await interaction.response.edit_message(view=self)
+		await interaction.response.send_message("Reminder updated.", ephemeral=True)
 
 
 class Reminder(ObserverCog):
@@ -109,11 +97,12 @@ class Reminder(ObserverCog):
 		self.bot = bot
 		self._database_path = DB_PATH
 		self._scheduler_task: asyncio.Task[None] | None = None
+		self._views: dict[int, tuple[ReminderSeenView]] = {}
 		self._init_database()
 
 	async def cog_load(self) -> None:
 		for reminder_id in self._pending_reminder_ids():
-			self.bot.add_view(ReminderSeenView(self, reminder_id))
+			self._register_view(reminder_id)
 
 		self._scheduler_task = asyncio.create_task(
 			self._scheduler_loop()
@@ -135,7 +124,17 @@ class Reminder(ObserverCog):
 					next_send_at REAL NOT NULL,
 					acknowledged INTEGER NOT NULL DEFAULT 0,
 					acknowledged_at REAL,
-					created_at REAL NOT NULL
+					created_at REAL NOT NULL,
+					guild_id INTEGER,
+					channel_id INTEGER,
+					source_url TEXT,
+					source_content TEXT,
+					source_author_id INTEGER,
+					source_channel_id INTEGER,
+					cycle_at REAL,
+					repeat_seconds INTEGER NOT NULL DEFAULT 0,
+					revision INTEGER NOT NULL DEFAULT 0,
+					public_fallback INTEGER NOT NULL DEFAULT 0
 				)
 				"""
 			)
@@ -148,6 +147,10 @@ class Reminder(ObserverCog):
 			for column, definition in (("guild_id", "INTEGER"), ("channel_id", "INTEGER"), ("source_url", "TEXT"), ("source_content", "TEXT"), ("source_author_id", "INTEGER"), ("source_channel_id", "INTEGER")):
 				if column not in columns:
 					connection.execute(f"ALTER TABLE reminders ADD COLUMN {column} {definition}")
+			for column, definition in (("cycle_at", "REAL"), ("repeat_seconds", "INTEGER NOT NULL DEFAULT 0"), ("revision", "INTEGER NOT NULL DEFAULT 0"), ("public_fallback", "INTEGER NOT NULL DEFAULT 1")):
+				if column not in columns:
+					connection.execute(f"ALTER TABLE reminders ADD COLUMN {column} {definition}")
+			connection.execute("UPDATE reminders SET cycle_at = next_send_at WHERE cycle_at IS NULL")
 			if "acknowledged_at" not in columns:
 				connection.execute(
 					"ALTER TABLE reminders ADD COLUMN acknowledged_at REAL"
@@ -166,16 +169,18 @@ class Reminder(ObserverCog):
 		user_id: int,
 		content: str,
 		delay: float,
+		repeat_seconds: int = 0,
+		source_url: str | None = None,
 	) -> int:
 		now = time.time()
 		with connect_sqlite(self._database_path) as connection:
 			cursor = connection.execute(
 				"""
 				INSERT INTO reminders
-				(user_id, content, next_send_at, created_at)
-				VALUES (?, ?, ?, ?)
+				(user_id, content, next_send_at, created_at, cycle_at, repeat_seconds, revision, public_fallback, source_url)
+				VALUES (?, ?, ?, ?, ?, ?, 0, 0, ?)
 				""",
-				(user_id, content, now + delay, now),
+				(user_id, content, now + delay, now, now + delay, repeat_seconds, source_url),
 			)
 			return int(cursor.lastrowid)
 
@@ -186,11 +191,19 @@ class Reminder(ObserverCog):
 			).fetchall()
 		return [int(row["id"]) for row in rows]
 
+	def _register_view(self, reminder_id: int) -> ReminderSeenView | None:
+		if self._get_reminder(reminder_id) is None:
+			return None
+		view = ReminderSeenView(self, reminder_id)
+		self._views[reminder_id] = (view,)
+		self.bot.add_view(view)
+		return view
+
 	def _get_due_reminders(self):
 		with connect_sqlite(self._database_path) as connection:
 			return connection.execute(
 				"""
-				SELECT id, user_id, content, guild_id, channel_id
+				SELECT *
 				FROM reminders
 				WHERE acknowledged = 0 AND next_send_at <= ?
 				""",
@@ -198,26 +211,44 @@ class Reminder(ObserverCog):
 			).fetchall()
 
 	def _get_reminder(self, reminder_id: int):
-		with connect_sqlite(self._database_path) as connection:
-			return connection.execute(
-				"""
-				SELECT id, user_id, content, acknowledged
-				FROM reminders
-				WHERE id = ?
-				""",
-				(reminder_id,),
-			).fetchone()
+		try:
+			with connect_sqlite(self._database_path) as connection:
+				return connection.execute("SELECT * FROM reminders WHERE id = ?", (reminder_id,)).fetchone()
+		except sqlite3.OperationalError as error:
+			if "no such table" in str(error).casefold():
+				return None
+			raise
 
-	def _set_next_send(self, reminder_id: int, when: float) -> None:
+	def _set_next_send(self, reminder_id: int, when: float, expected_revision: int | None = None) -> None:
 		with connect_sqlite(self._database_path) as connection:
-			connection.execute(
-				"""
-				UPDATE reminders
-				SET next_send_at = ?
-				WHERE id = ? AND acknowledged = 0
-				""",
-				(when, reminder_id),
-			)
+			query = "UPDATE reminders SET next_send_at = ? WHERE id = ? AND acknowledged = 0"
+			args = [when, reminder_id]
+			if expected_revision is not None:
+				query += " AND revision = ?"
+				args.append(expected_revision)
+			connection.execute(query, args)
+
+	def _change_reminder(self, reminder_id: int, user_id: int, revision: int, action: str):
+		with connect_sqlite(self._database_path) as connection:
+			connection.execute("BEGIN IMMEDIATE")
+			row = connection.execute("SELECT * FROM reminders WHERE id=? AND user_id=? AND acknowledged=0 AND revision=?", (reminder_id, user_id, revision)).fetchone()
+			if row is None:
+				return None
+			now = time.time()
+			if action.startswith("snooze"):
+				seconds = {"snooze10": 600, "snooze60": 3600}.get(action)
+				if seconds is None:
+					return None
+				connection.execute("UPDATE reminders SET next_send_at=?, revision=revision+1 WHERE id=? AND revision=?", (now + seconds, reminder_id, revision))
+				return now + seconds
+			if action == "seen" and row["repeat_seconds"]:
+				cycle_at = max(row["cycle_at"] or row["next_send_at"], now) + row["repeat_seconds"]
+				connection.execute("UPDATE reminders SET cycle_at=?, next_send_at=?, revision=revision+1 WHERE id=? AND revision=?", (cycle_at, cycle_at, reminder_id, revision))
+				return cycle_at
+			if action in {"seen", "stop"}:
+				connection.execute("UPDATE reminders SET acknowledged=1, acknowledged_at=?, revision=revision+1 WHERE id=? AND revision=?", (now, reminder_id, revision))
+				return 0
+			return None
 
 	def _acknowledge_reminder(self, reminder_id: int) -> None:
 		with connect_sqlite(self._database_path) as connection:
@@ -286,8 +317,15 @@ class Reminder(ObserverCog):
 				user = await self.bot.fetch_user(int(reminder["user_id"]))
 
 			dm_channel = await user.create_dm()
+			embed = discord.Embed(title="Reminder", color=0x96EDF1)
+			value = reminder["content"]
+			if reminder["source_url"]:
+				value += f" ({reminder['source_url']})"
+			embed.add_field(name="Reminder", value=value[:1024], inline=False)
+			mention = getattr(user, "mention", f"<@{reminder['user_id']}>")
 			await dm_channel.send(
-				f"{user.mention} reminder: {reminder['content']}",
+				f"{mention} reminder:",
+				embed=embed,
 			allowed_mentions=discord.AllowedMentions(
 				users=True,
 				roles=False,
@@ -312,18 +350,20 @@ class Reminder(ObserverCog):
 				reminder["user_id"],
 				error,
 			)
-			if await self._send_fallback(reminder):
-				self._set_next_send(reminder_id, time.time() + REMINDER_REPEAT_SECONDS)
+			if reminder["public_fallback"] and await self._send_fallback(reminder):
+				self._set_next_send(reminder_id, time.time() + REMINDER_REPEAT_SECONDS, reminder["revision"])
 				return
 			self._set_next_send(
 				reminder_id,
 				time.time() + REMINDER_RETRY_SECONDS,
+				reminder["revision"],
 			)
 			return
 
 		self._set_next_send(
 			reminder_id,
 			time.time() + REMINDER_REPEAT_SECONDS,
+			reminder["revision"],
 		)
 
 	async def _send_fallback(self, reminder) -> bool:
@@ -361,7 +401,7 @@ class Reminder(ObserverCog):
 			reminder_text,
 			delay,
 		)
-		self.bot.add_view(ReminderSeenView(self, reminder_id))
+		self._register_view(reminder_id)
 
 	@staticmethod
 	def _is_duration_response(
@@ -558,7 +598,7 @@ class Reminder(ObserverCog):
 			f"#{row['id']} — {row['content']}\nIn <t:{int(row['next_send_at'])}:R>"
 			for row in rows
 		)
-		await interaction.response.send_message(text, ephemeral=True)
+		await interaction.response.send_message(f"{text}\n\nUse the reminder buttons to Snooze 10 minutes, Snooze 1 hour, mark Seen, or Stop.", ephemeral=True)
 
 	@app_commands.command(
 		name="reminder-delete",
@@ -574,6 +614,8 @@ class Reminder(ObserverCog):
 			"Reminder deleted." if result else "Reminder not found.",
 			ephemeral=True,
 		)
+		if result and id in self._views:
+			self._views[id][0].stop()
 
 	@app_commands.command(
 		name="reminder-reschedule",
@@ -591,14 +633,16 @@ class Reminder(ObserverCog):
 			return
 		with connect_sqlite(self._database_path) as connection:
 			result = connection.execute(
-				"UPDATE reminders SET next_send_at = ?, acknowledged = 0, acknowledged_at = NULL "
+				"UPDATE reminders SET next_send_at = ?, cycle_at = ?, acknowledged = 0, acknowledged_at = NULL, revision = revision + 1 "
 				"WHERE id = ? AND user_id = ?",
-				(time.time() + parsed_delay, id, interaction.user.id),
+				(time.time() + parsed_delay, time.time() + parsed_delay, id, interaction.user.id),
 			).rowcount
 		await interaction.response.send_message(
 			"Reminder rescheduled." if result else "Reminder not found.",
 			ephemeral=True,
 		)
+		if result:
+			self._register_view(id)
 
 	async def reminder_context(
 		self,

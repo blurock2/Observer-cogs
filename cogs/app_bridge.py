@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from error_handling import ObserverCog
-
 import asyncio
 import json
 import logging
@@ -17,6 +15,7 @@ import discord
 from discord.ext import commands, tasks
 
 from cogs.setup_ui import DB_PATH, SetupConfigStore
+from error_handling import ObserverCog
 
 logger = logging.getLogger("observer.app_bridge")
 

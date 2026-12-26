@@ -1,8 +1,5 @@
 from __future__ import annotations
 
-from cogs.config import OBSERVER_SUPPORT_GUILD_ID, PRIORITY_TICKET_ROLE_ID
-from error_handling import ErrorHandledModal, ErrorHandledView, ObserverCog, handle_interaction_error
-
 import json
 import os
 from collections.abc import Callable
@@ -14,8 +11,19 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from cogs.config import RESTRICTED_BOT_ID, is_bot_owner
+from cogs.config import (
+    OBSERVER_SUPPORT_GUILD_ID,
+    PRIORITY_TICKET_ROLE_ID,
+    RESTRICTED_BOT_ID,
+    is_bot_owner,
+)
 from database import sqlite_transaction
+from error_handling import (
+    ErrorHandledModal,
+    ErrorHandledView,
+    ObserverCog,
+    handle_interaction_error,
+)
 
 
 def owner_or_has_permissions(**perms: bool):
@@ -320,7 +328,7 @@ MODULES: list[ModuleSpec] = [
                         default="Welcome to {server} {user}. You are the {number} member to join!",
                         description="Message shown in the embed. Keywords: {user} mentions the joining member; {server} is the server name; {number} is their ordinal member number (1st, 2nd, 3rd, etc.)."),
             SettingSpec("gif_url", "Welcome GIF URL", "text", default="",
-                        description="Optional GIF URL or share link from Tenor, Klipy, or Giphy. Observer tries to resolve share pages to direct images and checks whether the image loads."),
+                        description="Optional GIF URL or approved provider share link from Tenor, Klipy, or Giphy. Observer resolves share pages to direct images."),
         ],
     ),
     ModuleSpec(
@@ -2062,7 +2070,7 @@ class ChannelSelectView(AdminOnlyView):
                     can_send = can_send and permissions.attach_files
                 if not isinstance(channel, discord.TextChannel) or not can_send:
                     await interaction.followup.send(
-                        "Choose a text channel where I can view and send messages, embed links"
+                        "Choose a text channel where I can view and Send Messages, embed links"
                         + (", and attach files." if self.module_key == "moderation" else "."),
                         ephemeral=True,
                     )
