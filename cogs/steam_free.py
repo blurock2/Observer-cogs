@@ -581,6 +581,11 @@ class SteamFree(commands.Cog):
                     logger.warning(
                         "Steam posted channel unavailable guild=%s app=%s",
                         guild_id, app_id,
+                        extra={
+                            "error_guild_id": guild_id,
+                            "error_channel_id": int(channel_id) if channel_id else None,
+                            "error_event_name": "steam offer end check",
+                        },
                     )
                     continue
                 perms = channel.permissions_for(guild.me)

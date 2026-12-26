@@ -34,6 +34,33 @@ def safe_label(value: str | None, limit: int = 60) -> str:
     return re.sub(r"[\r\n\x00-\x1f`*_~|<>]", "", value or "").strip()[:limit] or "unknown"
 
 
+def _record_id(record: logging.LogRecord, field: str, *aliases: str) -> int | None:
+    """Use explicit metadata first, then recover numeric IDs from ordinary log fields."""
+    for attribute in (f"error_{field}_id", f"{field}_id", *aliases):
+        value = getattr(record, attribute, None)
+        if value is not None:
+            try:
+                return int(value)
+            except (TypeError, ValueError):
+                pass
+
+    # Many existing background logs include guild=123/channel=456 without
+    # structured extras. Extract only numeric IDs; never include the message text.
+    try:
+        message = record.getMessage()
+    except Exception:
+        return None
+    names = (field, f"{field}_id")
+    if field == "guild":
+        names = (*names, "server", "server_id")
+    for name in names:
+        match = re.search(rf"(?<![a-zA-Z0-9_]){re.escape(name)}(?:\s*=|\s*:\s*|\s+)(\d+)",
+                          message, re.IGNORECASE)
+        if match:
+            return int(match.group(1))
+    return None
+
+
 @dataclass(frozen=True)
 class ErrorReport:
     error_id: str
@@ -74,11 +101,13 @@ class ErrorReport:
                     )
                 tb = tb.tb_next
             location = app_location or fallback_location
-        return cls(record.error_id, safe_name(getattr(record, "error_source", record.name)),
-                   exception, location, getattr(record, "error_guild_id", None),
-                   getattr(record, "error_user_id", None), int(record.created), record.levelno,
-                   getattr(record, "error_channel_id", None),
-                   getattr(record, "error_event_name", None),
+        source = safe_name(getattr(record, "error_source", record.name))
+        event_name = getattr(record, "error_event_name", None) or record.funcName or source
+        return cls(record.error_id, source,
+                   exception, location, _record_id(record, "guild", "error_guild_id"),
+                   _record_id(record, "user", "error_user_id"), int(record.created), record.levelno,
+                   _record_id(record, "channel", "error_channel_id"),
+                   safe_label(event_name),
                    getattr(record, "error_guild_name", None),
                    getattr(record, "error_channel_name", None))
 
@@ -97,8 +126,9 @@ class ErrorReport:
         channel = (f"#{safe_label(self.channel_name)} (<#{self.channel_id}>)"
                    if self.channel_id is not None and self.channel_name
                    else f"<#{self.channel_id}>" if self.channel_id is not None
-                   else "not applicable" if self.event_name else "unknown")
-        event = self.event_name or "unknown"
+                   else "not applicable" if self.event_name and self.event_name.startswith("on_")
+                   else "unknown")
+        event = safe_label(self.event_name or self.source)
         context = f"server={server} • channel={channel} • user={user} • event={event}"
         return (f"**{self.severity}** • **`{self.error_id}`** • <t:{self.occurred_at}:T>\n"
                 f"`{self.source}` • `{self.exception}` • `{self.location}`\n"
