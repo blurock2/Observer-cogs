@@ -339,7 +339,7 @@ async def _make_status_embed() -> discord.Embed:
     )
     for name, value, _ in checks:
         embed.add_field(name=name, value=value[:1024], inline=False)
-    embed.set_footer(text="Local checks are read-only. Discord health uses the active gateway connection.")
+    embed.set_footer(text="Bot status")
     return embed
 
 
