@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 import asyncio
+import ast
 import importlib
+import json
 import logging
 import os
+import sqlite3
 import sys
 from pathlib import Path
 
@@ -208,6 +211,138 @@ class MyBot(commands.Bot):
 bot = MyBot()
 
 
+def _check_local_files_and_database() -> list[tuple[str, str, bool]]:
+    """Run read-only local diagnostics without blocking Discord's event loop."""
+    project_root = Path(__file__).resolve().parent
+    skipped_directories = {".git", "__pycache__", "data", "logs", "tmp", "node_modules", "dist"}
+    python_files = [
+        path for path in project_root.rglob("*.py")
+        if not any(
+            part in skipped_directories or part.startswith(".venv")
+            for part in path.relative_to(project_root).parts
+        )
+    ]
+    syntax_errors: list[str] = []
+    for path in python_files:
+        try:
+            ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        except (OSError, UnicodeError, SyntaxError) as error:
+            relative = path.relative_to(project_root)
+            line = getattr(error, "lineno", None)
+            location = f":{line}" if line else ""
+            syntax_errors.append(f"{relative}{location}: {type(error).__name__}")
+
+    if syntax_errors:
+        files_summary = f"⚠️ {len(syntax_errors)} issue(s) in {len(python_files)} Python files\n" + "\n".join(syntax_errors[:3])
+        files_ok = False
+    else:
+        files_summary = f"✅ {len(python_files)} Python files parse cleanly"
+        files_ok = True
+
+    data_dir = project_root / "data"
+    json_files = sorted(data_dir.glob("*.json")) if data_dir.is_dir() else []
+    json_errors: list[str] = []
+    for path in json_files:
+        try:
+            with path.open("r", encoding="utf-8") as source:
+                json.load(source)
+        except (OSError, UnicodeError, json.JSONDecodeError) as error:
+            json_errors.append(f"{path.name}: {type(error).__name__}")
+    if json_errors:
+        files_summary += f"\n⚠️ {len(json_errors)} invalid data JSON file(s): " + ", ".join(json_errors[:3])
+        files_ok = False
+    else:
+        files_summary += f"\n✅ {len(json_files)} data JSON files parse cleanly"
+
+    database_path = project_root / "data" / "bot.db"
+    if not database_path.is_file():
+        database_summary = f"❌ Missing `{database_path.relative_to(project_root)}`"
+        database_ok = False
+    else:
+        try:
+            database_uri = database_path.resolve().as_uri() + "?mode=ro"
+            connection = sqlite3.connect(database_uri, uri=True, timeout=5)
+            try:
+                result = connection.execute("PRAGMA quick_check(1)").fetchone()
+            finally:
+                connection.close()
+            if result and result[0] == "ok":
+                database_summary = f"✅ `{database_path.relative_to(project_root)}` passed SQLite quick_check"
+                database_ok = True
+            else:
+                database_summary = f"❌ SQLite quick_check: {result[0] if result else 'no result'}"
+                database_ok = False
+        except (OSError, sqlite3.Error) as error:
+            database_summary = f"❌ SQLite check failed: {type(error).__name__}: {error}"
+            database_ok = False
+
+    return [
+        ("Files", files_summary, files_ok),
+        ("Database", database_summary, database_ok),
+    ]
+
+
+async def _make_status_embed() -> discord.Embed:
+    local_checks = await asyncio.to_thread(_check_local_files_and_database)
+    missing_extensions = sorted(set(bot.EXTENSIONS) - set(bot.extensions))
+    gateway_ok = bot.is_ready() and not bot.is_closed()
+    latency_ms = bot.latency * 1000 if gateway_ok else None
+    gateway_summary = (
+        f"✅ Connected · {latency_ms:.0f} ms heartbeat · {len(bot.guilds)} servers"
+        if gateway_ok and latency_ms is not None and latency_ms < 1000
+        else f"⚠️ Connected · {latency_ms:.0f} ms heartbeat · {len(bot.guilds)} servers"
+        if gateway_ok and latency_ms is not None
+        else "❌ Not connected or not ready"
+    )
+
+    if missing_extensions:
+        extension_summary = f"⚠️ {len(bot.extensions)}/{len(bot.EXTENSIONS)} loaded\nMissing: " + ", ".join(missing_extensions[:5])
+        extensions_ok = False
+    else:
+        extension_summary = f"✅ {len(bot.extensions)}/{len(bot.EXTENSIONS)} configured extensions loaded"
+        extensions_ok = True
+
+    activity = bot.activity_server
+    if not activity.client_id or not activity.client_secret:
+        activity_summary = "ℹ️ Disabled; Discord OAuth credentials are not configured"
+        activity_ok = True
+    elif activity.runner is not None and activity.site is not None:
+        activity_summary = "✅ Listening"
+        activity_ok = True
+    else:
+        activity_summary = "❌ Configured but not running"
+        activity_ok = False
+
+    reporter = bot.error_reporter
+    if not reporter.support_guild_id:
+        reporter_summary = "ℹ️ Disabled; no Observer Support guild configured"
+        reporter_ok = True
+    elif reporter.task is not None and not reporter.task.done():
+        reporter_summary = f"✅ Running · {reporter.queue.qsize()} queued report(s)"
+        reporter_ok = True
+    else:
+        reporter_summary = "❌ Configured but not running"
+        reporter_ok = False
+
+    checks = [
+        ("Discord connection", gateway_summary, gateway_ok and latency_ms is not None and latency_ms < 1000),
+        ("Extensions", extension_summary, extensions_ok),
+        *local_checks,
+        ("Activity server", activity_summary, activity_ok),
+        ("Error reporter", reporter_summary, reporter_ok),
+    ]
+    has_issues = any(not ok for _, _, ok in checks)
+    embed = discord.Embed(
+        title="Observer status",
+        description="⚠️ Issues found" if has_issues else "✅ Checks look good",
+        color=0xE67E22 if has_issues else 0x2ECC71,
+    )
+    for name, value, _ in checks:
+        embed.add_field(name=name, value=value[:1024], inline=False)
+    embed.set_footer(text="Local checks are read-only. Discord health uses the active gateway connection.")
+    return embed
+
+
 # ============================================================ Prefix command: reload cogs
 
 async def require_bot_mention(ctx: commands.Context) -> bool:
@@ -221,6 +356,22 @@ async def require_bot_mention(ctx: commands.Context) -> bool:
 
     await ctx.send("Mention me to run this owner command.")
     return False
+
+
+@bot.command(name="status")
+@commands.is_owner()
+async def status_prefix(ctx: commands.Context) -> None:
+    """Run local and live connection diagnostics for the bot owner."""
+    if not await require_bot_mention(ctx):
+        return
+    await ctx.send(embed=await _make_status_embed())
+
+
+@bot.tree.command(name="status", description="Run Observer diagnostics (bot owner only).")
+@app_commands.check(lambda interaction: is_bot_owner(interaction.user))
+async def status_slash(interaction: discord.Interaction) -> None:
+    """Run diagnostics and show the result privately to the bot owner."""
+    await interaction.response.send_message(embed=await _make_status_embed(), ephemeral=True)
 
 @bot.command(name="reload_cogs")
 @commands.is_owner()
