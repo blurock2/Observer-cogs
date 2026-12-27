@@ -576,16 +576,38 @@ class SteamFree(commands.Cog):
                     logger.warning("Invalid archived Steam region guild=%s", guild_id)
                     continue
                 channel_id = post["channel_id"] or config.get("channel")
-                channel = guild.get_channel(int(channel_id or 0))
-                if not isinstance(channel, discord.TextChannel) or guild.me is None:
+                resolved_channel_id = int(channel_id or 0)
+                channel = (
+                    guild.get_channel(resolved_channel_id)
+                    if resolved_channel_id
+                    else None
+                )
+                if channel is None and resolved_channel_id:
+                    # get_channel only checks discord.py's local cache. Fetch once
+                    # before treating a saved channel ID as deleted.
+                    try:
+                        channel = await guild.fetch_channel(resolved_channel_id)
+                    except discord.NotFound:
+                        channel = None
+                if channel is None or not isinstance(channel, discord.TextChannel):
+                    # This post can no longer be edited. Mark it handled so a
+                    # deleted or unset channel does not produce a warning forever.
+                    await asyncio.to_thread(
+                        self.history.mark_ended, guild_id, app_id, ends
+                    )
+                    logger.info(
+                        "Steam end check skipped; posting channel is unavailable "
+                        "guild=%s app=%s channel=%s",
+                        guild_id,
+                        app_id,
+                        resolved_channel_id or None,
+                    )
+                    continue
+                if guild.me is None:
                     logger.warning(
-                        "Steam posted channel unavailable guild=%s app=%s",
-                        guild_id, app_id,
-                        extra={
-                            "error_guild_id": guild_id,
-                            "error_channel_id": int(channel_id) if channel_id else None,
-                            "error_event_name": "steam offer end check",
-                        },
+                        "Steam bot membership unavailable guild=%s app=%s",
+                        guild_id,
+                        app_id,
                     )
                     continue
                 perms = channel.permissions_for(guild.me)
