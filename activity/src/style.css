@@ -205,6 +205,14 @@ body:has(.site-shell), body:has(.dashboard-shell) { background: #0b0b0d; color: 
 .searchable-picker input:focus { border-color: var(--site-palette-42d7e8); }
 .save-setting:disabled { opacity: .48; cursor: not-allowed; }
 .ticket-panel-fields { display: grid; gap: 11px; }
+.role-rewards-editor { display: grid; gap: 12px; }
+.level-role-reward-row { display: grid; grid-template-columns: minmax(74px, .55fr) minmax(0, 1.45fr) auto; align-items: end; gap: 9px; margin-bottom: 9px; padding: 12px; border: 1px solid #29383a; border-radius: 9px; background: #111819; }
+.level-role-reward-row label { display: grid; gap: 6px; color: #dce7e8; font-size: 11px; font-weight: 600; }
+.level-role-reward-row input, .level-role-reward-row select { width: 100%; min-width: 0; border: 1px solid #344448; border-radius: 6px; background: #0b1113; color: #eef4f4; padding: 9px 10px; outline: none; font: 11px system-ui; }
+.level-role-reward-row input:focus, .level-role-reward-row select:focus { border-color: var(--site-palette-42d7e8); }
+.role-reward-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.role-rewards-editor>small { color: #8d9b9d; font-size: 10px; line-height: 1.55; }
+@media(max-width:600px) { .level-role-reward-row { grid-template-columns: 1fr; } .level-role-reward-row button { justify-self: start; } }
 .ticket-panel-fields input, .ticket-panel-fields textarea { display: block; margin-top: 6px; }
 .ticket-panel-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .ticket-panel-actions button:disabled { opacity: .55; cursor: wait; }
@@ -1442,83 +1450,50 @@ html[data-observer-theme="christmas"] .site-shell .website-break-debris-heading 
 @keyframes break-warning-flash { 0%,100% { opacity: 0; } 10%,34%,58% { opacity: .92; } 22%,46%,72% { opacity: .16; } 88% { opacity: .42; } }
 @media (prefers-reduced-motion: reduce) { .break-warning-vignette { animation: none; opacity: .55; } }
 
-
-/* Quiet, consistent surfaces across the landing page and dashboard tools. */
-html:not([data-observer-theme]) .site-shell, html:not([data-observer-theme]) .dashboard-shell,
-html[data-observer-theme="observer"] .site-shell, html[data-observer-theme="observer"] .dashboard-shell {
-  background: radial-gradient(ellipse 64% 34% at 80% 7%, var(--site-palette-102328) 0%, transparent 70%), #0b0b0d;
+/* Observer dashboard: native select controls styled to match the dark UI. */
+.dashboard-shell select,
+.control-panel select,
+.level-role-reward-row select,
+.setting-control select,
+.search-picker select {
+  appearance: none;
+  -webkit-appearance: none;
+  color-scheme: dark;
+  color: #e8f0f1 !important;
+  background-color: #111719 !important;
+  border: 1px solid #344448 !important;
+  border-radius: 6px !important;
+  padding: 9px 34px 9px 10px !important;
+  font: 11px system-ui, sans-serif !important;
+  line-height: 1.4;
+  cursor: pointer;
+  outline: none;
+  transition: border-color .16s ease, box-shadow .16s ease, background-color .16s ease;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='m2 4 4 4 4-4' fill='none' stroke='%2396aaa9' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important;
+  background-position: right 11px center !important;
 }
-.site-shell .feature-icon, .site-shell .feature-decoration,
-.site-shell .live-mark, .dashboard-shell .live-mark,
-.site-shell .empty-shape, .dashboard-shell .empty-shape,
-.dashboard-shell .nav-dot, .dashboard-shell .metric-top i,
-.dashboard-shell .module-emoji, .dashboard-shell .custom-embed-launch-mark,
-.dashboard-shell .server-card-arrow { display: none !important; }
-html:not([data-observer-theme]) .site-shell .feature-card,
-html:not([data-observer-theme]) .site-shell .project-engineering-item,
-html:not([data-observer-theme]) .site-shell .workflow-steps > article,
-html:not([data-observer-theme]) .site-shell .support-card,
-html:not([data-observer-theme]) .site-shell .review-card,
-html:not([data-observer-theme]) .dashboard-shell .server-row,
-html:not([data-observer-theme]) .dashboard-shell .server-dashboard-card,
-html:not([data-observer-theme]) .dashboard-shell .control-module,
-html:not([data-observer-theme]) .dashboard-shell .control-activity-panel,
-html:not([data-observer-theme]) .dashboard-shell .custom-embed-launch-card,
-html:not([data-observer-theme]) .dashboard-shell .module-editor-dialog,
-html:not([data-observer-theme]) .dashboard-shell .embed-form,
-html:not([data-observer-theme]) .dashboard-shell .diary-entry,
-html[data-observer-theme="observer"] .site-shell .feature-card,
-html[data-observer-theme="observer"] .site-shell .project-engineering-item,
-html[data-observer-theme="observer"] .site-shell .workflow-steps > article,
-html[data-observer-theme="observer"] .site-shell .support-card,
-html[data-observer-theme="observer"] .site-shell .review-card,
-html[data-observer-theme="observer"] .dashboard-shell .server-row,
-html[data-observer-theme="observer"] .dashboard-shell .server-dashboard-card,
-html[data-observer-theme="observer"] .dashboard-shell .control-module,
-html[data-observer-theme="observer"] .dashboard-shell .control-activity-panel,
-html[data-observer-theme="observer"] .dashboard-shell .custom-embed-launch-card,
-html[data-observer-theme="observer"] .dashboard-shell .module-editor-dialog,
-html[data-observer-theme="observer"] .dashboard-shell .embed-form,
-html[data-observer-theme="observer"] .dashboard-shell .diary-entry {
-  background: #111114; box-shadow: none;
+.dashboard-shell select:hover,
+.control-panel select:hover,
+.level-role-reward-row select:hover,
+.setting-control select:hover,
+.search-picker select:hover {
+  border-color: #49615d !important;
+  background-color: #151e20 !important;
 }
-html[data-observer-theme="observer"] .site-shell .feature-card,
-html[data-observer-theme="observer"] .site-shell .project-engineering-item,
-html[data-observer-theme="observer"] .site-shell .workflow-steps > article,
-html[data-observer-theme="observer"] .dashboard-shell .server-row,
-html[data-observer-theme="observer"] .dashboard-shell .server-dashboard-card,
-html[data-observer-theme="observer"] .dashboard-shell .control-module,
-html[data-observer-theme="observer"] .dashboard-shell .control-activity-panel,
-html[data-observer-theme="observer"] .dashboard-shell .custom-embed-launch-card {
-  border-radius: 8px;
+.dashboard-shell select:focus-visible,
+.control-panel select:focus-visible,
+.level-role-reward-row select:focus-visible,
+.setting-control select:focus-visible,
+.search-picker select:focus-visible {
+  border-color: var(--site-palette-42d7e8) !important;
+  box-shadow: 0 0 0 3px var(--site-palette-42d7e812) !important;
 }
-html[data-observer-theme="observer"] .site-shell .feature-card:hover,
-html[data-observer-theme="observer"] .site-shell .project-engineering-item:hover,
-html[data-observer-theme="observer"] .site-shell .workflow-steps > article:hover,
-html[data-observer-theme="observer"] .dashboard-shell .server-dashboard-card:hover,
-html[data-observer-theme="observer"] .dashboard-shell .control-module:hover,
-html[data-observer-theme="observer"] .dashboard-shell .custom-embed-launch-card:hover,
-html[data-observer-theme="observer"] .dashboard-shell .custom-embed-launch-card:focus-visible {
-  border-color: var(--mint); box-shadow: none; transform: none;
+.dashboard-shell select option,
+.control-panel select option,
+.level-role-reward-row select option,
+.setting-control select option,
+.search-picker select option {
+  color: #e8f0f1;
+  background: #111719;
 }
-.dashboard-shell .module-card-top { justify-content: flex-end; }
-@media (prefers-reduced-motion: reduce) {
-  .site-shell .feature-card, .site-shell .project-engineering-item,
-  .site-shell .workflow-steps > article, .dashboard-shell .server-dashboard-card,
-  .dashboard-shell .control-module, .dashboard-shell .custom-embed-launch-card {
-    transition: none;
-  }
-}
-
-
-.server-picker-tools { display: flex; justify-content: flex-end; min-height: 40px; margin: -15px 0 12px; }
-.server-search { display: flex; align-items: center; gap: 8px; }
-.server-search-toggle { display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 1px solid #344139; border-radius: 8px; background: #111513; color: #aab5ad; cursor: pointer; transition: border-color .18s ease, color .18s ease; }
-.server-search-toggle:hover, .server-search-toggle:focus-visible { border-color: var(--mint); color: var(--mint); outline: none; }
-.server-search-toggle svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
-.server-search-input { width: min(280px, calc(100vw - 112px)); height: 38px; padding: 0 11px; border: 1px solid #344139; border-radius: 8px; background: #101612; color: #e9eee9; font: 12px Inter,"DM Sans",system-ui,sans-serif; }
-.server-search-input::placeholder { color: #77847b; }
-.server-search-input:focus { border-color: var(--mint); outline: none; }
-.server-search-input[hidden], .server-row[hidden], .server-search-empty[hidden] { display: none !important; }
-.server-search-empty { border-style: solid; }
-@media(max-width:620px) { .server-picker-tools { margin-top: -10px; } .server-search-input { width: min(250px, calc(100vw - 92px)); } }
