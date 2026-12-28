@@ -128,15 +128,18 @@ async def configured_bot(tmp_path,monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_configuration_commands_removed_but_actions_and_member_commands_remain(configured_bot):
+async def test_setup_actions_hide_config_commands_except_level_reward_slash(configured_bot):
     bot=configured_bot
-    from cogs.setup_actions import REMOVED_SLASH
+    from cogs.setup_actions import REMOVED_SLASH, remove_setup_commands
+    for module in REMOVED_SLASH:
+        remove_setup_commands(bot,module)
     for names in REMOVED_SLASH.values():
         for name in names:
             assert bot.tree.get_command(name) is None
     group=bot.tree.get_command('verify')
     assert {command.name for command in group.commands}=={'check','post'}
     assert bot.get_command('weekly_config') is None
+    assert bot.tree.get_command('level_role_reward') is not None
     assert bot.get_command('level_role_reward') is None
     for name in ('setup','case','rules','setup_reactions','todo','bookmarks','reminder','afk'):
         assert bot.tree.get_command(name)
