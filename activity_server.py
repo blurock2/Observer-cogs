@@ -1628,7 +1628,7 @@ class ActivityServer:
         self._migrate_legacy_autoroles(guild.id)
         try:
             channels = await guild.fetch_channels()
-        except discord.HTTPException:
+        except (discord.HTTPException, discord.InvalidData):
             logger.info("Could not refresh channels for dashboard guild %s; using cache", guild.id)
             channels = list(guild.channels)
         try:
