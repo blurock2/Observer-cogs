@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from cogs.config import OBSERVER_SUPPORT_GUILD_ID, PRIORITY_TICKET_ROLE_ID
+from error_handling import ErrorHandledModal, ErrorHandledView, ObserverCog, handle_interaction_error
+
 import json
 import os
 from collections.abc import Callable
@@ -11,19 +14,8 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from cogs.config import (
-    OBSERVER_SUPPORT_GUILD_ID,
-    PRIORITY_TICKET_ROLE_ID,
-    RESTRICTED_BOT_ID,
-    is_bot_owner,
-)
+from cogs.config import RESTRICTED_BOT_ID, is_bot_owner
 from database import sqlite_transaction
-from error_handling import (
-    ErrorHandledModal,
-    ErrorHandledView,
-    ObserverCog,
-    handle_interaction_error,
-)
 
 
 def owner_or_has_permissions(**perms: bool):
@@ -106,9 +98,6 @@ MAX_MESSAGE_QUOTER_ROLES = 10
 MODERATION_MODULE_KEY = "moderation"
 PUNISHMENT_ROLE_PREFIX = "punishment_role_"
 MAX_PUNISHMENT_ROLES = 25
-STICKY_ROLE_MODULE_KEY = "sticky_roles"
-STICKY_ROLE_PREFIX = "role_"
-MAX_STICKY_ROLES = 8
 
 
 # ============================================================ SQLite config store
@@ -270,6 +259,7 @@ SETTING_KINDS = {
     "integer",
     "channel",
     "role",
+    "role_rewards",
     "ticket_panel",
 }
 TICKET_PANEL_SETTING = "ticket_panel_editor"
@@ -315,23 +305,6 @@ class ModuleSpec:
 
 MODULES: list[ModuleSpec] = [
     ModuleSpec(
-        key="welcomer",
-        label="Welcomer",
-        emoji="👋",
-        description="Send a customizable welcome embed when a member joins.",
-        settings=[
-            SettingSpec("enabled", "Enabled", "toggle", default=False,
-                        description="Turn welcome messages on or off for this server."),
-            SettingSpec("channel", "Welcome channel", "channel",
-                        description="Choose any text channel. If left unset, Observer uses the server’s configured welcome/system channel."),
-            SettingSpec("message", "Welcome message", "text",
-                        default="Welcome to {server} {user}. You are the {number} member to join!",
-                        description="Message shown in the embed. Keywords: {user} mentions the joining member; {server} is the server name; {number} is their ordinal member number (1st, 2nd, 3rd, etc.)."),
-            SettingSpec("gif_url", "Welcome GIF URL", "text", default="",
-                        description="Optional GIF URL or approved provider share link from Tenor, Klipy, or Giphy. Observer resolves share pages to direct images."),
-        ],
-    ),
-    ModuleSpec(
         key="afk",
         label="AFK",
         emoji="💤",
@@ -359,24 +332,6 @@ MODULES: list[ModuleSpec] = [
             SettingSpec("bot_role_3", "Bot autorole 3", "role"),
             SettingSpec("bot_role_4", "Bot autorole 4", "role"),
             SettingSpec("bot_role_5", "Bot autorole 5", "role"),
-        ],
-    ),
-    ModuleSpec(
-        key=STICKY_ROLE_MODULE_KEY,
-        label="Sticky Roles",
-        emoji="📌",
-        description="Keep selected roles when members leave and rejoin, even if their username changes.",
-        settings=[
-            SettingSpec(
-                f"{STICKY_ROLE_PREFIX}{index}",
-                f"Sticky role {index}",
-                "role",
-                description=(
-                    "Members with this role keep it if they leave and rejoin. "
-                    "Observer needs Manage Roles and must be above the role."
-                ),
-            )
-            for index in range(1, MAX_STICKY_ROLES + 1)
         ],
     ),
     ModuleSpec(
@@ -991,6 +946,13 @@ MODULES: list[ModuleSpec] = [
             SettingSpec("weekly_channel", "Weekly leaderboard channel", "channel",
                         description="Schedule the time via /weekly_config."),
             SettingSpec(
+                "role_rewards",
+                "Level role rewards",
+                "role_rewards",
+                default={},
+                description="Award a server role when a member reaches a level. Observer needs Manage Roles and must be above each reward role.",
+            ),
+            SettingSpec(
                 "voice_rename_level",
                 "Voice rename level",
                 "integer",
@@ -1053,7 +1015,7 @@ MODULES: list[ModuleSpec] = [
         key="setup_ui",
         label="Setup Dashboard",
         emoji="⚙️",
-        description="The in-Discord /setup command for configuring Observer.",
+        description="This dashboard itself.",
         settings=[
             SettingSpec("title", "Dashboard title", "text",
                         default="Bot Setup Dashboard",
@@ -1197,29 +1159,6 @@ def get_visible_punishment_role_specs(
     return sorted(visible, key=punishment_role_number)
 
 
-def get_visible_sticky_role_specs(
-    store: SetupConfigStore,
-    guild: discord.Guild,
-) -> list[SettingSpec]:
-    """Show configured sticky roles and one empty slot, up to eight roles."""
-    module = get_module(STICKY_ROLE_MODULE_KEY)
-    if module is None:
-        return []
-    configured = {
-        index for index, spec in enumerate(module.settings, start=1)
-        if store.get(guild.id, STICKY_ROLE_MODULE_KEY, spec.key, None) is not None
-    }
-    next_number = next(
-        (number for number in range(1, MAX_STICKY_ROLES + 1)
-         if number not in configured),
-        None,
-    )
-    return [
-        spec for index, spec in enumerate(module.settings, start=1)
-        if index in configured or index == next_number
-    ]
-
-
 # ============================================================ Value formatting helpers
 
 def format_value(guild: discord.Guild, value) -> str:
@@ -1340,8 +1279,12 @@ def get_module_settings(
     store: SetupConfigStore,
     guild: discord.Guild,
     module: ModuleSpec,
+    *,
+    include_web_only: bool = False,
 ) -> list[SettingSpec]:
     settings = module.settings
+    if not include_web_only:
+        settings = [spec for spec in settings if spec.kind != "role_rewards"]
     if module.key == MESSAGE_QUOTER_MODULE_KEY:
         visible_roles = {
             spec.key
@@ -1360,12 +1303,6 @@ def get_module_settings(
             spec for spec in settings
             if not is_punishment_role_setting(spec) or spec.key in visible_roles
         ]
-    elif module.key == STICKY_ROLE_MODULE_KEY:
-        visible_roles = {
-            spec.key
-            for spec in get_visible_sticky_role_specs(store, guild)
-        }
-        settings = [spec for spec in settings if spec.key in visible_roles]
     return [
         spec for spec in settings
         if setting_visible(guild.id, module.key, spec.key)
@@ -2070,7 +2007,7 @@ class ChannelSelectView(AdminOnlyView):
                     can_send = can_send and permissions.attach_files
                 if not isinstance(channel, discord.TextChannel) or not can_send:
                     await interaction.followup.send(
-                        "Choose a text channel where I can view and Send Messages, embed links"
+                        "Choose a text channel where I can view and send messages, embed links"
                         + (", and attach files." if self.module_key == "moderation" else "."),
                         ephemeral=True,
                     )

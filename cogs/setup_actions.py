@@ -26,7 +26,7 @@ REMOVED_SLASH = {
     'reaction_roles': ('reaction_role_add','reaction_role_remove'),
     'rules': ('rule_add','rule_edit','rule_remove'),
     'message_relay': ('relay_setup','relay_add','relay_remove','relay_add_source','relay_remove_source'),
-    'leveling': ('weekly_config','level_role_reward'),
+    'leveling': ('weekly_config',),
 }
 
 
