@@ -3,28 +3,28 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-from html import unescape
+from io import BytesIO
 import json
 import logging
 import os
 import re
 import secrets
 from datetime import datetime, timedelta, timezone
-from io import BytesIO
 from pathlib import Path
 from time import monotonic
-from urllib.parse import urlencode, urljoin, urlparse
+from urllib.parse import urlencode, urlparse
+
+from PIL import Image
 
 import aiohttp
 import discord
 from aiohttp import web
-from PIL import Image
 
 from cogs.config import BOT_OWNER_ID
 from cogs.setup_ui import (
     DB_PATH,
-    MAX_TICKET_REASON_OPTIONS,
     MODULES,
+    MAX_TICKET_REASON_OPTIONS,
     TICKET_PANEL_DEFAULTS,
     get_module_settings,
     get_setting_value,
@@ -203,7 +203,6 @@ class ActivityServer:
         app.router.add_get("/api/servers", self.servers)
         app.router.add_get("/api/control-panel/{guild_id}", self.control_panel)
         app.router.add_post("/api/control-panel/{guild_id}/setting", self.save_control_panel_setting)
-        app.router.add_post("/api/control-panel/{guild_id}/gif-check", self.check_welcome_gif)
         app.router.add_post("/api/control-panel/{guild_id}/auto-responses", self.save_auto_response)
         app.router.add_delete("/api/control-panel/{guild_id}/auto-responses/{response_id}", self.delete_auto_response)
         app.router.add_post("/api/control-panel/{guild_id}/ticket-panel", self.send_ticket_panel)
@@ -1118,6 +1117,7 @@ class ActivityServer:
                     # counted with closed reports there. Discord keeps its own
                     # claim/unclaim controls for the assigned moderator.
                     accepted = "accepted by staff" in fields
+                    closed = accepted
                     report_status = "closed" if accepted else "claimed" if claimed_fields else "open"
                     claimed_member = guild.get_member(int(claimed_id)) if claimed_id else None
                     accepted_raw = fields.get("accepted by staff", "")
@@ -1628,7 +1628,7 @@ class ActivityServer:
         self._migrate_legacy_autoroles(guild.id)
         try:
             channels = await guild.fetch_channels()
-        except (discord.HTTPException, discord.InvalidData):
+        except discord.HTTPException:
             logger.info("Could not refresh channels for dashboard guild %s; using cache", guild.id)
             channels = list(guild.channels)
         try:
@@ -1641,7 +1641,9 @@ class ActivityServer:
         for module in MODULES:
             self.bot.setup_store.refresh_module(guild.id, module.key)
             settings = []
-            for spec in get_module_settings(self.bot.setup_store, guild, module):
+            for spec in get_module_settings(
+                self.bot.setup_store, guild, module, include_web_only=True
+            ):
                 if not setting_visible(guild.id, module.key, spec.key):
                     continue
                 if spec.kind == "ticket_panel":
@@ -1650,6 +1652,15 @@ class ActivityServer:
                             guild.id, module.key, key, default=default
                         )
                         for key, default in TICKET_PANEL_DEFAULTS.items()
+                    }
+                elif spec.kind == "role_rewards":
+                    leveling = self.bot.get_cog("Leveling")
+                    if leveling is None:
+                        raise web.HTTPServiceUnavailable(text="Leveling is not loaded")
+                    config = await leveling._get_guild_config(guild.id)
+                    value = {
+                        str(level): str(role_id)
+                        for level, role_id in config.get("role_rewards", {}).items()
                     }
                 else:
                     value = get_setting_value(
@@ -1765,138 +1776,6 @@ class ActivityServer:
             raise web.HTTPNotFound(text="Auto response not found")
         return web.json_response({"ok": True, "responses": self._auto_responses(guild.id)}, headers={"Cache-Control": "no-store"})
 
-    @staticmethod
-    def _validate_welcome_gif_url(value: str) -> str:
-        value = value.strip()
-        parsed = urlparse(value)
-        hostname = (parsed.hostname or "").lower().rstrip(".")
-        approved_domains = ("tenor.com", "klipy.com", "giphy.com")
-        approved_host = any(
-            hostname == domain or hostname.endswith(f".{domain}")
-            for domain in approved_domains
-        )
-        if (parsed.scheme != "https" or not approved_host
-                or parsed.username is not None or parsed.password is not None):
-            raise ValueError("GIF links must use HTTPS and come from Tenor, Klipy, or Giphy")
-        return value
-
-    async def _resolve_welcome_gif_url(self, value: str) -> str | None:
-        """Resolve provider share pages to direct image URLs for embeds."""
-        if self.session is None:
-            return None
-
-        try:
-            current_url = self._validate_welcome_gif_url(value)
-            for _ in range(5):
-                async with self.session.get(
-                    current_url,
-                    allow_redirects=False,
-                    headers={"User-Agent": "Discordbot/2.0"},
-                ) as response:
-                    if response.status in {301, 302, 303, 307, 308}:
-                        location = response.headers.get("Location")
-                        if not location:
-                            return None
-                        current_url = self._validate_welcome_gif_url(
-                            urljoin(current_url, location)
-                        )
-                        continue
-                    if response.status != 200:
-                        return None
-
-                    content_type = response.headers.get("Content-Type", "").split(";", 1)[0].lower()
-                    if content_type.startswith("image/"):
-                        return self._validate_welcome_gif_url(str(response.url))
-                    if content_type not in {"text/html", "application/xhtml+xml"}:
-                        return None
-
-                    body = await response.content.read(2 * 1024 * 1024 + 1)
-                    if len(body) > 2 * 1024 * 1024:
-                        return None
-                    html = body.decode("utf-8", errors="replace")
-
-                # Tenor publishes its animation formats in a small page-state
-                # JSON object. Prefer a lighter animated GIF variant for embeds.
-                cache_match = re.search(
-                    r'<script\b[^>]*\bid=["\']store-cache["\'][^>]*>(.*?)</script\s*>',
-                    html,
-                    re.IGNORECASE | re.DOTALL,
-                )
-                if cache_match:
-                    try:
-                        page_data = json.loads(cache_match.group(1))
-                        results = [
-                            result
-                            for item in page_data.get("gifs", {}).get("byId", {}).values()
-                            for result in item.get("results", [])
-                        ]
-                        for result in results:
-                            formats = result.get("media_formats", {})
-                            for format_name in ("mediumgif", "tinygif", "gif"):
-                                candidate = formats.get(format_name, {}).get("url")
-                                if candidate:
-                                    return self._validate_welcome_gif_url(candidate)
-                    except (AttributeError, TypeError, ValueError, json.JSONDecodeError):
-                        logger.debug("Could not parse Tenor GIF metadata", exc_info=True)
-
-                # KLIPY exposes the original animated asset in its GIF schema;
-                # its first Open Graph image can instead be a static preview.
-                schema_match = re.search(
-                    r'<script\b[^>]*\bid=["\']gif-schema["\'][^>]*>(.*?)</script\s*>',
-                    html,
-                    re.IGNORECASE | re.DOTALL,
-                )
-                if schema_match:
-                    try:
-                        schema_data = json.loads(schema_match.group(1))
-                        candidate = schema_data.get("contentUrl")
-                        if candidate:
-                            return self._validate_welcome_gif_url(
-                                urljoin(current_url, candidate)
-                            )
-                    except (AttributeError, TypeError, ValueError, json.JSONDecodeError):
-                        logger.debug("Could not parse KLIPY GIF metadata", exc_info=True)
-
-                # Other approved providers commonly expose their direct media
-                # through Open Graph metadata.
-                for tag in re.findall(r"<meta\b[^>]*>", html, re.IGNORECASE):
-                    property_match = re.search(r"\b(?:property|name)=[\"']([^\"']+)[\"']", tag, re.IGNORECASE)
-                    content_match = re.search(r"\bcontent=[\"']([^\"']+)[\"']", tag, re.IGNORECASE)
-                    if property_match and property_match.group(1).lower() in {"og:image", "twitter:image"} and content_match:
-                        try:
-                            return self._validate_welcome_gif_url(
-                                urljoin(current_url, unescape(content_match.group(1)))
-                            )
-                        except ValueError:
-                            continue
-                return None
-        except (aiohttp.ClientError, asyncio.TimeoutError, ValueError):
-            logger.debug("Could not resolve welcome GIF URL", exc_info=True)
-        return None
-
-    async def check_welcome_gif(self, request: web.Request) -> web.Response:
-        self._dashboard_guild(request)
-        try:
-            payload = await request.json()
-        except (ValueError, web.HTTPException):
-            raise web.HTTPBadRequest(text="Invalid GIF check request")
-        if (not isinstance(payload, dict) or not isinstance(payload.get("url"), str)
-                or len(payload["url"]) > 4000):
-            raise web.HTTPBadRequest(text="Provide a GIF URL of at most 4,000 characters")
-
-        url = payload["url"].strip()
-        try:
-            self._validate_welcome_gif_url(url)
-        except ValueError as error:
-            return web.json_response({"ok": True, "image_url": None, "warning": str(error)})
-
-        image_url = await self._resolve_welcome_gif_url(url)
-        return web.json_response({
-            "ok": True,
-            "image_url": image_url,
-            "warning": None if image_url else "Could not find a direct GIF image for this link.",
-        }, headers={"Cache-Control": "no-store"})
-
     async def save_control_panel_setting(self, request: web.Request) -> web.Response:
         _, guild = self._dashboard_guild(request)
         try:
@@ -1912,7 +1791,9 @@ class ActivityServer:
         store = self.bot.setup_store
         spec = next(
             (
-                item for item in get_module_settings(store, guild, module)
+                item for item in get_module_settings(
+                    store, guild, module, include_web_only=True
+                )
                 if item.key == key
             ),
             None,
@@ -1941,6 +1822,39 @@ class ActivityServer:
                 store.set(guild.id, module.key, field, field_value)
             return web.json_response({"ok": True, "value": value}, headers={"Cache-Control": "no-store"})
 
+        if spec.kind == "role_rewards":
+            if not isinstance(value, dict):
+                raise web.HTTPBadRequest(text="Level role rewards must be a level-to-role mapping")
+            leveling = self.bot.get_cog("Leveling")
+            if leveling is None:
+                raise web.HTTPServiceUnavailable(text="Leveling is not loaded")
+            rewards: dict[str, int] = {}
+            for raw_level, raw_role_id in value.items():
+                if not isinstance(raw_level, str) or not raw_level.isdigit():
+                    raise web.HTTPBadRequest(text="Each reward level must be a positive whole number")
+                level = int(raw_level)
+                if not 0 < level <= 9_223_372_036_854_775_807:
+                    raise web.HTTPBadRequest(text="Reward levels must be positive whole numbers")
+                if str(level) in rewards:
+                    raise web.HTTPBadRequest(text="Each level can have only one reward role")
+                if isinstance(raw_role_id, bool) or not isinstance(raw_role_id, (str, int)):
+                    raise web.HTTPBadRequest(text="Choose a valid reward role for each level")
+                try:
+                    role_id = int(raw_role_id)
+                except (TypeError, ValueError):
+                    raise web.HTTPBadRequest(text="Choose a valid reward role for each level")
+                role = guild.get_role(role_id)
+                if role is None or role.is_default():
+                    raise web.HTTPBadRequest(text="Choose a valid server role for each level")
+                rewards[str(level)] = role_id
+
+            await leveling._set_guild_config(guild.id, role_rewards=rewards)
+            response_value = {level: str(role_id) for level, role_id in rewards.items()}
+            return web.json_response(
+                {"ok": True, "value": response_value},
+                headers={"Cache-Control": "no-store"},
+            )
+
         if spec.kind == "toggle":
             if not isinstance(value, bool):
                 raise web.HTTPBadRequest(text="Toggle value must be true or false")
@@ -1951,14 +1865,6 @@ class ActivityServer:
             max_length = 2000 if module.key == "verification" and spec.key == "message" else 4000
             if not isinstance(value, str) or len(value) > max_length:
                 raise web.HTTPBadRequest(text=f"Text values must be {max_length:,} characters or fewer")
-            if module.key == "welcomer" and spec.key == "gif_url":
-                value = value.strip()
-                if value:
-                    try:
-                        value = self._validate_welcome_gif_url(value)
-                    except ValueError as error:
-                        raise web.HTTPBadRequest(text=str(error))
-                    value = await self._resolve_welcome_gif_url(value) or value
         elif spec.kind == "channel":
             if value in (None, ""):
                 value = None
