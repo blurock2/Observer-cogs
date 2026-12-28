@@ -340,10 +340,25 @@ class SteamClient:
     async def restored_price(self, app_id, country):
         """Return a verified nonzero current price, or None if still free/uncertain.
 
-        Missing or changed store markup must never close an announcement.
+        Missing or changed store markup gets one delayed retry, then fails closed
+        so an incomplete Steam response cannot close an announcement.
         """
-        source = await self.get(f"{STORE}/app/{app_id}/", cc=country, l="english")
-        items = [item for item in store_items(source) if item.get("appid") == app_id]
+        url = f"{STORE}/app/{app_id}/"
+        items = []
+        for attempt in range(2):
+            source = await self.get(url, cc=country, l="english")
+            items = [
+                item for item in store_items(source) if item.get("appid") == app_id
+            ]
+            if items:
+                break
+            if attempt == 0:
+                logger.warning(
+                    "Steam item data missing; retrying price check app=%s region=%s",
+                    app_id,
+                    country,
+                )
+                await asyncio.sleep(1)
         if not items:
             raise SteamResponseError(
                 "Steam item data missing; cannot verify restored price"
@@ -509,12 +524,12 @@ class SteamFree(commands.Cog):
                 if country not in cache:
                     try:
                         cache[country] = await client.candidates(country)
-                    except SteamResponseError:
+                    except SteamResponseError as error:
                         failed_countries.add(country)
                         logger.warning(
-                            "Steam discovery unavailable country=%s; skipping until next scan",
+                            "Steam discovery unavailable country=%s; skipping until next scan: %s",
                             country,
-                            exc_info=True,
+                            error,
                         )
                         continue
                 for app_id in cache[country]:
@@ -523,12 +538,12 @@ class SteamFree(commands.Cog):
                         if not offer:
                             continue
                         await self.deliver(guild.id, channel, offer)
-                    except SteamResponseError:
+                    except SteamResponseError as error:
                         logger.warning(
-                            "Steam offer unavailable guild=%s app=%s",
+                            "Steam offer unavailable guild=%s app=%s: %s",
                             guild.id,
                             app_id,
-                            exc_info=True,
+                            error,
                         )
                     except (discord.Forbidden, discord.NotFound):
                         logger.warning(
@@ -623,10 +638,10 @@ class SteamFree(commands.Cog):
                 if cache_key not in price_cache:
                     try:
                         price_cache[cache_key] = await client.restored_price(app_id, country)
-                    except SteamResponseError:
+                    except SteamResponseError as error:
                         logger.warning(
-                            "Steam price check unavailable app=%s region=%s",
-                            app_id, country, exc_info=True,
+                            "Steam price check unavailable app=%s region=%s: %s",
+                            app_id, country, error,
                         )
                         price_cache[cache_key] = None
                 price = price_cache[cache_key]
