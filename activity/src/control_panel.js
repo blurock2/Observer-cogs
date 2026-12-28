@@ -5,6 +5,16 @@ let panel;
 let activityData;
 let selectedModule = null;
 const dirtySettings = new Set();
+const MODULE_EMOJIS = Object.freeze({
+  afk: "\u{1F4A4}", autorole: "\u{1F3AD}", verification: "\u2705", reminders: "\u23F0", bot: "\u{1F916}",
+  audit_log: "\u{1F9FE}", reaction_roles: "\u{1F501}", message_quoter: "\u{1F4AC}", spotify: "\u{1F3B5}",
+  acc_link: "\u{1F517}", utilities: "\u{1F9F0}", report_msg: "\u{1F4E3}", server_stats: "\u{1F4CA}",
+  temporary_voice: "\u{1F50A}", rules: "\u{1F4DC}", tickets: "\u{1F3AB}", message_relay: "\u{1F4E1}",
+  moderation: "\u{1F6E1}\uFE0F", mentions: "\u{1F514}", security: "\u{1F6E1}\uFE0F", tags: "\u{1F3F7}\uFE0F",
+  member_commands: "\u{1F465}", help: "\u2753", leveling: "\u{1F4C8}", weather: "\u{1F324}\uFE0F",
+  auto_responder: "\u{1F4AC}", setup_ui: "\u2699\uFE0F",
+});
+const moduleEmoji = (module) => MODULE_EMOJIS[module.key] || module.emoji || "";
 
 async function api(url, options = {}) {
   const response = await fetch(url, { credentials: "same-origin", ...options });
@@ -61,7 +71,7 @@ function renderCards() {
     const enabled = module.settings.find((setting) => setting.key === "enabled");
     const state = enabled ? (enabled.value ? "Enabled" : "Disabled") : "Configure options";
     const count = module.key === "auto_responder" ? `${module.responses?.length || 0} RESPONSES` : `${module.settings.length} SETTINGS`;
-    return `<article class="control-module" data-open-module="${module.key}" tabindex="0"><div class="module-card-top"><span class="module-count">${count}</span></div><h2>${esc(module.label)}</h2><p>${esc(module.description)}</p><div class="module-card-actions">${enabled ? `<label class="web-toggle"><input type="checkbox" data-toggle-setting="${module.key}|enabled" ${enabled.value ? "checked" : ""}><span></span><b>${state}</b></label>` : `<span class="module-state">${state}</span>`}<button class="configure-module" data-config-module="${module.key}">Configure <span>&#8594;</span></button></div></article>`;
+    return `<article class="control-module" data-open-module="${module.key}" tabindex="0"><div class="module-card-top"><span class="module-emoji">${esc(moduleEmoji(module))}</span><span class="module-count">${count}</span></div><h2>${esc(module.label)}</h2><p>${esc(module.description)}</p><div class="module-card-actions">${enabled ? `<label class="web-toggle"><input type="checkbox" data-toggle-setting="${module.key}|enabled" ${enabled.value ? "checked" : ""}><span></span><b>${state}</b></label>` : `<span class="module-state">${state}</span>`}<button class="configure-module" data-config-module="${module.key}">Configure <span>&#8594;</span></button></div></article>`;
   }).join("") || `<p class="empty-settings">No features match that search.</p>`;
 }
 
@@ -75,9 +85,21 @@ function settingHelpText(module, setting) {
     role: "Choose the Discord role this option applies to. Make sure Observer's role is high enough to assign it when required.",
     integer: "Enter a whole-number value. Check the unit in the option name; values that are too high or too low may affect how often this feature runs.",
     text: "Enter the text or value Observer should use for this option. Save your changes to apply them.",
+    role_rewards: "Add one server role for each level. Observer must have Manage Roles and be above each reward role.",
     ticket_panel: "Customize the ticket panel's wording and available reasons. Save the panel settings before sending the panel."
   }[setting.kind] || "Configure how this option behaves for this server.";
   return `${label} controls part of ${moduleName.toLowerCase()}. ${kindHelp}`;
+}
+
+function levelRewardRow(level = "", roleId = "") {
+  const selectedId = roleId == null ? "" : String(roleId);
+  const roles = panel.roles || [];
+  const hasSelectedRole = roles.some((role) => String(role.id) === selectedId);
+  const unavailableRole = selectedId && !hasSelectedRole
+    ? `<option value="${esc(selectedId)}" selected>Unavailable role (${esc(selectedId)})</option>`
+    : "";
+  const roleOptions = roles.map((role) => `<option value="${esc(role.id)}"${String(role.id) === selectedId ? " selected" : ""}>${esc(role.name)}</option>`).join("");
+  return `<div class="level-role-reward-row" data-level-role-reward><label>Level<input type="number" min="1" step="1" inputmode="numeric" data-reward-level value="${esc(level)}"></label><label>Reward role<select data-reward-role><option value=""${selectedId ? "" : " selected"}>Choose a role</option>${unavailableRole}${roleOptions}</select></label><button class="save-setting response-delete" type="button" data-remove-level-reward>Remove</button></div>`;
 }
 
 function controlFor(module, setting) {
@@ -103,14 +125,19 @@ function controlFor(module, setting) {
   } else if (setting.kind === "ticket_panel") {
     const panelSettings = value || {};
     field = `<div class="ticket-panel-fields"><label>Panel title<input id="${id}" data-ticket-field="panel_title" maxlength="256" value="${esc(panelSettings.panel_title || "")}"></label><label>Panel description<textarea data-ticket-field="panel_description" maxlength="2048">${esc(panelSettings.panel_description || "")}</textarea></label><label>Panel footer<textarea data-ticket-field="panel_footer" maxlength="2048">${esc(panelSettings.panel_footer || "")}</textarea></label><label>Ticket reasons <small>One per line; up to 24.</small><textarea data-ticket-field="reason_options">${esc((panelSettings.reason_options || []).join("\n"))}</textarea></label><div class="ticket-panel-actions"><button class="save-setting" data-save-ticket="${module.key}|${setting.key}">Save panel settings</button><button class="save-setting" data-send-ticket-panel="${module.key}|${setting.key}">Save &amp; send panel to channel</button></div></div>`;
+  } else if (setting.kind === "role_rewards") {
+    const rewards = value && typeof value === "object" ? value : {};
+    const rows = Object.entries(rewards)
+      .sort((left, right) => Number(left[0]) - Number(right[0]))
+      .map(([rewardLevel, rewardRole]) => levelRewardRow(rewardLevel, rewardRole))
+      .join("");
+    field = `<div class="role-rewards-editor"><div data-level-role-reward-rows>${rows || levelRewardRow()}</div><div class="role-reward-actions"><button class="save-setting" type="button" data-add-level-reward>Add level reward</button><button class="save-setting" type="button" data-save-level-rewards>Save role rewards</button></div><small>Removing every row and saving clears all reward mappings. Changes apply when members reach a level.</small></div>`;
   } else if (module.key === "verification" && setting.key === "message") {
     const text = value == null ? "" : String(value);
     field = `<div class="setting-control verification-message-control"><textarea id="${id}" maxlength="2000" data-setting-value="verification|message">${esc(text)}</textarea><div class="verification-message-actions">${save}<button class="save-setting" type="button" data-send-verification-panel>Save &amp; send verification message</button></div></div><small class="setting-timing">Save the text, then send it with the Verify button to the selected verification channel.</small>`;
   } else {
     const text = value == null ? "" : String(value);
-    const input = module.key === "welcomer" && setting.key === "gif_url"
-      ? `<input id="${id}" type="url" maxlength="4000" data-setting-value="${module.key}|${setting.key}" placeholder="https://media.tenor.com/.../tenor.gif" value="${esc(text)}">`
-      : setting.kind === "integer"
+    const input = setting.kind === "integer"
       ? `<input id="${id}" type="number" min="0" max="1000000" step="1" data-setting-value="${module.key}|${setting.key}" value="${esc(text)}">`
       : (/message|description|filter/i.test(setting.key) || text.length > 120
         ? `<textarea id="${id}" maxlength="4000" data-setting-value="${module.key}|${setting.key}">${esc(text)}</textarea>`
@@ -146,9 +173,9 @@ function renderEditor(key, animate = true, force = false) {
   try {
     const enabled = module.settings?.find((setting) => setting.key === "enabled");
     if (module.key === "auto_responder") {
-      markup = `<div class="module-editor-dialog" role="dialog" aria-modal="true" aria-labelledby="module-editor-title"><div class="editor-head"><div><div class="eyebrow">CONFIGURE FEATURE</div><h2 id="module-editor-title">${esc(module.label)}</h2><p>${esc(module.description)}</p></div><button id="close-module-editor" class="editor-close" aria-label="Close settings">&#215;</button></div>${autoResponseEditor(module)}</div>`;
+      markup = `<div class="module-editor-dialog" role="dialog" aria-modal="true" aria-labelledby="module-editor-title"><div class="editor-head"><div><div class="eyebrow">CONFIGURE FEATURE</div><h2 id="module-editor-title">${esc(moduleEmoji(module))} ${esc(module.label)}</h2><p>${esc(module.description)}</p></div><button id="close-module-editor" class="editor-close" aria-label="Close settings">&#215;</button></div>${autoResponseEditor(module)}</div>`;
     } else {
-      markup = `<div class="module-editor-dialog" role="dialog" aria-modal="true" aria-labelledby="module-editor-title"><div class="editor-head"><div><div class="eyebrow">CONFIGURE FEATURE</div><h2 id="module-editor-title">${esc(module.label)}</h2><p>${esc(module.description)}</p></div><button id="close-module-editor" class="editor-close" aria-label="Close settings">&#215;</button></div>${module.key === "bot" ? `<a class="embed-tool-link" href="/embeds?guild_id=${encodeURIComponent(guildId)}">Open custom embed sender <span>&#8599;</span></a>` : ""}<div class="editor-enable">${enabled ? `<div class="editor-enable-label"><span>${esc(enabled.label)}</span><span class="setting-help-wrap"><button class="setting-help" type="button" aria-label="Help: ${esc(enabled.label)}" aria-describedby="module-${module.key}-enabled-help">?</button><span class="setting-help-popout" id="module-${module.key}-enabled-help" role="tooltip">Turn this feature on or off for this server. When disabled, Observer will stop running this feature here. Other settings are kept so you can enable it again later.</span></span></div><label class="web-toggle"><input type="checkbox" data-toggle-setting="${module.key}|enabled" ${enabled.value ? "checked" : ""}><span></span><b>${enabled.value ? "Enabled" : "Disabled"}</b></label>` : `<span>This feature has no master switch. Configure its options below.</span>`}</div><div class="pending-save-bar"><span>Unsaved edits stay here until you save them.</span><button class="save-setting" data-save-all disabled>Save changes</button></div><div class="settings-list">${(module.settings || []).map((setting) => controlFor(module, setting)).join("") || `<p class="empty-settings">No web settings are defined for this feature yet.</p>`}</div></div>`;
+      markup = `<div class="module-editor-dialog" role="dialog" aria-modal="true" aria-labelledby="module-editor-title"><div class="editor-head"><div><div class="eyebrow">CONFIGURE FEATURE</div><h2 id="module-editor-title">${esc(moduleEmoji(module))} ${esc(module.label)}</h2><p>${esc(module.description)}</p></div><button id="close-module-editor" class="editor-close" aria-label="Close settings">&#215;</button></div>${module.key === "bot" ? `<a class="embed-tool-link" href="/embeds?guild_id=${encodeURIComponent(guildId)}">Open custom embed sender <span>&#8599;</span></a>` : ""}<div class="editor-enable">${enabled ? `<div class="editor-enable-label"><span>${esc(enabled.label)}</span><span class="setting-help-wrap"><button class="setting-help" type="button" aria-label="Help: ${esc(enabled.label)}" aria-describedby="module-${module.key}-enabled-help">?</button><span class="setting-help-popout" id="module-${module.key}-enabled-help" role="tooltip">Turn this feature on or off for this server. When disabled, Observer will stop running this feature here. Other settings are kept so you can enable it again later.</span></span></div><label class="web-toggle"><input type="checkbox" data-toggle-setting="${module.key}|enabled" ${enabled.value ? "checked" : ""}><span></span><b>${enabled.value ? "Enabled" : "Disabled"}</b></label>` : `<span>This feature has no master switch. Configure its options below.</span>`}</div><div class="pending-save-bar"><span>Unsaved edits stay here until you save them.</span><button class="save-setting" data-save-all disabled>Save changes</button></div><div class="settings-list">${(module.settings || []).map((setting) => controlFor(module, setting)).join("") || `<p class="empty-settings">No web settings are defined for this feature yet.</p>`}</div></div>`;
     }
   } catch (error) {
     console.error("Could not render configuration editor:", error);
@@ -221,7 +248,7 @@ async function save(moduleKey, key, value) {
 
 function render() {
   const guild = panel.guild;
-  root.innerHTML = `<div class="dashboard-shell"><nav class="topbar">${brand()}<div class="topnav"><span class="signed-in-label">CONTROL PANEL</span><button class="signout-button" id="signout">Sign out</button></div></nav><main class="control-panel"><a class="back-link" href="/?dashboard=1">&#8592; All servers</a><header class="control-header">${guild.icon ? `<img src="https://cdn.discordapp.com/icons/${encodeURIComponent(guild.id)}/${encodeURIComponent(guild.icon)}.png?size=96" alt="">` : `<span class="control-server-fallback">${esc(guild.name.slice(0, 1).toUpperCase())}</span>`}<div><div class="eyebrow">OBSERVER CONTROL PANEL</div><h1>${esc(guild.name)}</h1><p>Browse and configure features for this server.</p></div></header><div class="control-content-layout"><section class="control-feature-area"><a class="custom-embed-launch-card" href="/embeds?guild_id=${encodeURIComponent(guild.id)}"><span class="custom-embed-launch-copy"><span class="eyebrow">SERVER TOOLS</span><strong>Custom message sender</strong><small>Create an embed (a rich Discord message with a title, text, and image) or a clean card (a simple layout with text and optional buttons).</small></span><span class="custom-embed-launch-arrow" aria-hidden="true">&#8599;</span></a><section class="getting-started"><div><div class="eyebrow">FIRST TIME HERE?</div><h2>Get started</h2><p>Follow these steps to set up Observer for your server.</p></div><ol><li><button data-setup-module="report_msg" data-setup-setting="staff_role">Select a staff role</button></li><li><button data-setup-module="report_msg" data-setup-setting="report_channel">Choose a reports channel</button></li><li><button data-setup-module="security" data-setup-setting="enabled">Review and enable the protections you want</button></li><li><button data-setup-module="report_msg" data-setup-setting="report_channel">Check permissions for the reports channel</button><small>Observer needs permission to view and send messages in that channel.</small></li></ol></section><div class="control-toolbar"><div><h2>Features</h2><p>${panel.modules.length} features and feature groups</p></div><input id="module-search" type="search" placeholder="Search features&#8230;" autocomplete="off"></div><div id="module-grid" class="module-grid"></div><section id="module-editor" class="module-editor" hidden></section><div id="save-notice" class="save-notice" role="status"></div></section>${activityPanel()}</div></main></div>`;
+  root.innerHTML = `<div class="dashboard-shell"><nav class="topbar">${brand()}<div class="topnav"><span class="signed-in-label">CONTROL PANEL</span><button class="signout-button" id="signout">Sign out</button></div></nav><main class="control-panel"><a class="back-link" href="/?dashboard=1">&#8592; All servers</a><header class="control-header">${guild.icon ? `<img src="https://cdn.discordapp.com/icons/${encodeURIComponent(guild.id)}/${encodeURIComponent(guild.icon)}.png?size=96" alt="">` : `<span class="control-server-fallback">${esc(guild.name.slice(0, 1).toUpperCase())}</span>`}<div><div class="eyebrow">OBSERVER CONTROL PANEL</div><h1>${esc(guild.name)}</h1><p>Browse and configure features for this server.</p></div></header><div class="control-content-layout"><section class="control-feature-area"><a class="custom-embed-launch-card" href="/embeds?guild_id=${encodeURIComponent(guild.id)}"><span class="custom-embed-launch-mark" aria-hidden="true">&#9993;</span><span class="custom-embed-launch-copy"><span class="eyebrow">SERVER TOOLS</span><strong>Custom message sender</strong><small>Create an embed (a rich Discord message with a title, text, and image) or a clean card (a simple layout with text and optional buttons).</small></span><span class="custom-embed-launch-arrow" aria-hidden="true">&#8599;</span></a><section class="getting-started"><div><div class="eyebrow">FIRST TIME HERE?</div><h2>Get started</h2><p>Follow these steps to set up Observer for your server.</p></div><ol><li><button data-setup-module="report_msg" data-setup-setting="staff_role">Select a staff role</button></li><li><button data-setup-module="report_msg" data-setup-setting="report_channel">Choose a reports channel</button></li><li><button data-setup-module="security" data-setup-setting="enabled">Review and enable the protections you want</button></li><li><button data-setup-module="report_msg" data-setup-setting="report_channel">Check permissions for the reports channel</button><small>Observer needs permission to view and send messages in that channel.</small></li></ol></section><div class="control-toolbar"><div><h2>Features</h2><p>${panel.modules.length} features and feature groups</p></div><input id="module-search" type="search" placeholder="Search features&#8230;" autocomplete="off"></div><div id="module-grid" class="module-grid"></div><section id="module-editor" class="module-editor" hidden></section><div id="save-notice" class="save-notice" role="status"></div></section>${activityPanel()}</div></main></div>`;
   renderCards();
   document.querySelector("#module-search").addEventListener("input", renderCards);
   document.querySelector("#signout").addEventListener("click", async () => { await api("/auth/logout", { method: "POST" }); location.assign("/"); });
@@ -290,6 +317,44 @@ function render() {
         renderCards();
         renderEditor("auto_responder", false, true);
       } catch (error) { showError(error); }
+      return;
+    }
+    const addLevelReward = event.target.closest("[data-add-level-reward]");
+    if (addLevelReward) {
+      document.querySelector("[data-level-role-reward-rows]")?.insertAdjacentHTML("beforeend", levelRewardRow());
+      return;
+    }
+    const removeLevelReward = event.target.closest("[data-remove-level-reward]");
+    if (removeLevelReward) {
+      removeLevelReward.closest("[data-level-role-reward]")?.remove();
+      return;
+    }
+    const saveLevelRewards = event.target.closest("[data-save-level-rewards]");
+    if (saveLevelRewards) {
+      const rewards = {};
+      for (const row of document.querySelectorAll("[data-level-role-reward]")) {
+        const rawLevel = row.querySelector("[data-reward-level]").value.trim();
+        const roleId = row.querySelector("[data-reward-role]").value;
+        if (!rawLevel && !roleId) continue;
+        const level = Number(rawLevel);
+        if (!/^\d+$/.test(rawLevel) || !Number.isSafeInteger(level) || level < 1 || !roleId) {
+          alert("Each reward needs a positive whole-number level and a server role.");
+          return;
+        }
+        if (Object.hasOwn(rewards, String(level))) {
+          alert("Each level can have only one reward role.");
+          return;
+        }
+        rewards[String(level)] = roleId;
+      }
+      saveLevelRewards.disabled = true;
+      try {
+        await save("leveling", "role_rewards", rewards);
+      } catch (error) {
+        showError(error);
+      } finally {
+        if (saveLevelRewards.isConnected) saveLevelRewards.disabled = false;
+      }
       return;
     }
     if (event.target.closest("#close-module-editor") || event.target.id === "module-editor") { closeEditor(); return; }
