@@ -1,4 +1,3 @@
-
 name: Publish Release to MODS
 
 on:
@@ -16,11 +15,20 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Package Observer
+      - name: Package Observer bot only
         run: |
           zip -r Observer.zip . \
             -x ".git/*" \
             ".github/*" \
+            "activity/*" \
+            "activity_server.py" \
+            "WEBSITE-LICENSE" \
+            "christmas-theme-preview.html" \
+            "test_scam_image.png" \
+            "docs/*" \
+            "tests/*" \
+            "scripts/*" \
+            "deploy/*" \
             ".venv/*" \
             "venv/*" \
             "__pycache__/*" \
@@ -31,12 +39,11 @@ jobs:
 
       - name: Publish to MODS
         env:
-          MODS_API_KEY: ${{ secrets.MODS_API_KEY }}
+          MODS_API_KEY: ${{ secrets.mods_thing }}
           RELEASE_NOTES: ${{ github.event.release.body }}
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           VERSION="${RELEASE_TAG#v}"
-
           NOTES="${RELEASE_NOTES:-Automated GitHub release}"
 
           if [ "${#NOTES}" -gt 5000 ]; then
