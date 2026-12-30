@@ -1,0 +1,60 @@
+
+name: Publish Release to MODS
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  upload-to-mods:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Package Observer
+        run: |
+          zip -r Observer.zip . \
+            -x ".git/*" \
+            ".github/*" \
+            ".venv/*" \
+            "venv/*" \
+            "__pycache__/*" \
+            "*.pyc" \
+            ".env" \
+            "*.db" \
+            "*.sqlite3"
+
+      - name: Publish to MODS
+        env:
+          MODS_API_KEY: ${{ secrets.MODS_API_KEY }}
+          RELEASE_NOTES: ${{ github.event.release.body }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          VERSION="${RELEASE_TAG#v}"
+
+          NOTES="${RELEASE_NOTES:-Automated GitHub release}"
+
+          if [ "${#NOTES}" -gt 5000 ]; then
+            echo "Release notes exceed MODS limit of 5000 characters."
+            exit 1
+          fi
+
+          printf '%s' "$NOTES" > release-notes.txt
+
+          curl --fail-with-body --show-error -X POST \
+            "https://mods.ms/api/v1/products/50/updates" \
+            -H "Authorization: Bearer ${MODS_API_KEY}" \
+            -F "version=${VERSION}" \
+            -F "update_type=patch" \
+            -F "changelog=<release-notes.txt" \
+            -F "file=@./Observer.zip"
+
+      - name: Cleanup
+        if: always()
+        run: |
+          rm -f Observer.zip release-notes.txt
